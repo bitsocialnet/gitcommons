@@ -58,6 +58,10 @@ test("the static snapshot contains only the pinned history, trees and file bytes
   git("add", ".");
   git("commit", "-qm", "Create the guide");
   const old = git("rev-parse", "HEAD");
+  git("mv", "docs", "archive");
+  git("commit", "-qm", "Delete the original guide path");
+  const deletion = git("rev-parse", "HEAD");
+  git("mv", "archive", "docs");
   await writeFile(path.join(src, file), "second version\n");
   await writeFile(path.join(src, "binary"), Buffer.from([0, 254, 20]));
   git("add", ".");
@@ -71,13 +75,18 @@ test("the static snapshot contains only the pinned history, trees and file bytes
   const history = await json("history/" + head);
   assert.deepEqual(
     selectHistory(history, head, file).commits.map((c) => c.sha),
-    [head, old],
+    [head, deletion, old],
   );
   assert.deepEqual(selectHistory(history, old, "binary").commits, []);
   assert.deepEqual(
     selectHistory(history, head, "docs").commits.map((c) => c.sha),
-    [head, old],
+    [head, deletion, old],
   );
+  assert.deepEqual(
+    history.find((c) => c.sha === deletion).deleted.sort(),
+    ["docs", "docs/guide", file].sort(),
+  );
+  assert.ok(!history.find((c) => c.sha === head).deleted.includes(file));
   for (const [rev, expected] of [
     [old, "first version\n"],
     [head, "second version\n"],

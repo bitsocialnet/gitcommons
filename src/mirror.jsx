@@ -143,25 +143,29 @@ function Commits({ path, sha, head }) {
         <>
           {result.data.commits.length ? (
             <ol className="history-list">
-              {result.data.commits.map((c) => (
-                <li key={c.sha}>
-                  <GitCommitHorizontal size={18} aria-hidden />
-                  <a href={mirrorHref("files", c.sha, path)}>
-                    <strong>{c.subject || "Untitled commit"}</strong>
-                    <small>
-                      {c.author} ·{" "}
-                      <time dateTime={c.date}>
-                        {new Date(c.date).toLocaleDateString(undefined, {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                        })}
-                      </time>
-                    </small>
-                    <code>{c.sha.slice(0, 8)}</code>
-                  </a>
-                </li>
-              ))}
+              {result.data.commits.map((c) => {
+                const deleted = path && c.deleted?.includes(path);
+                return (
+                  <li key={c.sha}>
+                    <GitCommitHorizontal size={18} aria-hidden />
+                    <a href={mirrorHref("files", c.sha, deleted ? "" : path)}>
+                      <strong>{c.subject || "Untitled commit"}</strong>
+                      <small>
+                        {c.author} ·{" "}
+                        <time dateTime={c.date}>
+                          {new Date(c.date).toLocaleDateString(undefined, {
+                            month: "short",
+                            day: "numeric",
+                            year: "numeric",
+                          })}
+                        </time>
+                        {deleted && " · Path deleted · Browse commit"}
+                      </small>
+                      <code>{c.sha.slice(0, 8)}</code>
+                    </a>
+                  </li>
+                );
+              })}
             </ol>
           ) : (
             <p className="notice">No commits for this path.</p>

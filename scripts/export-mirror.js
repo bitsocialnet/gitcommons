@@ -95,26 +95,39 @@ function writeSnapshot(repository, project, directory) {
     const [id, root, parents, author, date, subject] = log.slice(i, i + 6);
     const parentIds = parents ? parents.split(" ") : [];
     // Each parent comparison lets path history use Git's TREESAME merge simplification.
-    const changes = (parentIds.length ? parentIds : [null]).map((parent) =>
-      fields(
+    const deletedPaths = new Set();
+    const retainedPaths = new Set();
+    const changes = (parentIds.length ? parentIds : [null]).map((parent) => {
+      const records = fields(
         git(
           repository,
           "diff-tree",
           "--root",
           "--no-commit-id",
           "--no-renames",
-          "--name-only",
+          "--name-status",
           "-r",
+          "-t",
           "-z",
           ...(parent ? [parent] : []),
           id,
           "--",
         ),
-      ),
-    );
+      );
+      const changed = new Set();
+      for (let i = 0; i < records.length; i += 2) {
+        const name = records[i + 1];
+        changed.add(name);
+        if (records[i] === "D") deletedPaths.add(name);
+        else retainedPaths.add(name);
+      }
+      return [...changed];
+    });
+    // Replacing a directory with a file can produce both a deletion and an addition at its path.
+    const deleted = [...deletedPaths].filter((name) => !retainedPaths.has(name));
     tree(root);
     json("commits/" + id, { tree: root });
-    commits.push({ sha: id, parents: parentIds, changes, author, date, subject });
+    commits.push({ sha: id, parents: parentIds, changes, deleted, author, date, subject });
   }
   json("history/" + sha, commits);
   const { author, date, subject } = commits[0];
