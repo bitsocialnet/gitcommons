@@ -65,6 +65,7 @@ export function exportSnapshot(repository, project, directory) {
     git(
       repository,
       "log",
+      "--no-show-signature",
       "--topo-order",
       "-z",
       "--format=%H%x00%T%x00%P%x00%an%x00%aI%x00%s",
