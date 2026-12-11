@@ -6,15 +6,18 @@ import { pathToFileURL } from "node:url";
 import snapshot from "../snapshot.json" with { type: "json" };
 
 function git(repository, ...args) {
-  return execFileSync(
-    "git",
-    ["--no-replace-objects", "--no-lazy-fetch", "-C", repository, ...args],
-    {
-      maxBuffer: 64 * 1024 * 1024,
-      stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0" },
+  return execFileSync("git", ["--no-replace-objects", "-C", repository, ...args], {
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "pipe"],
+    env: {
+      ...process.env,
+      LC_ALL: "C",
+      GIT_TERMINAL_PROMPT: "0",
+      GIT_NO_LAZY_FETCH: "1",
+      // Permit transport only for the explicit public snapshot fetch, including on older Git.
+      GIT_ALLOW_PROTOCOL: args[0] === "fetch" ? "https" : "",
     },
-  );
+  });
 }
 function fields(bytes) {
   const text = bytes.toString("utf8");
