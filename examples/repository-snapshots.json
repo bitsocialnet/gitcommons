@@ -1,0 +1,56 @@
+{
+  "bitsocialnet/seedit": {
+    "checkedAt": "2026-12-11T13:17:11Z",
+    "repository": {
+      "default_branch": "master",
+      "description": "A decentralized Reddit alternative",
+      "homepage": "https://seedit.app",
+      "language": "TypeScript",
+      "license": {
+        "name": "GNU General Public License v3.0",
+        "spdx_id": "GPL-3.0"
+      },
+      "name": "seedit"
+    },
+    "commit": {
+      "commit": {
+        "author": {
+          "name": "Tom Casaburi"
+        },
+        "committer": {
+          "date": "2026-12-11T12:53:31Z"
+        },
+        "message": "feat(gallery): post several images, videos or audio files when the community takes a gallery (#916)"
+      },
+      "html_url": "https://github.com/bitsocialnet/seedit/commit/b6fd2fbd4e86a0d6476feb8f544127b4537455df",
+      "sha": "b6fd2fbd4e86a0d6476feb8f544127b4537455df"
+    }
+  },
+  "bitsocialnet/5chan": {
+    "checkedAt": "2026-12-11T13:17:11Z",
+    "repository": {
+      "default_branch": "master",
+      "description": "A decentralized 4chan alternative",
+      "homepage": "https://5chan.app",
+      "language": "TypeScript",
+      "license": {
+        "name": "GNU General Public License v3.0",
+        "spdx_id": "GPL-3.0"
+      },
+      "name": "5chan"
+    },
+    "commit": {
+      "commit": {
+        "author": {
+          "name": "Tom Casaburi"
+        },
+        "committer": {
+          "date": "2026-12-09T19:12:32Z"
+        },
+        "message": "feat(crosspost): show the reposted comment of a crosspost (#1358)"
+      },
+      "html_url": "https://github.com/bitsocialnet/5chan/commit/a0b6d419825e1f22cbfdc27bed16b868d8414e3c",
+      "sha": "a0b6d419825e1f22cbfdc27bed16b868d8414e3c"
+    }
+  }
+}

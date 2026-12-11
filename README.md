@@ -7,11 +7,13 @@
 
 # GitCommons
 
-Research into a decentralized alternative to GitHub, built on Bitsocial.
+A repository browser with peer-to-peer Discussions, and research into a decentralized alternative to GitHub.
 
-[Architecture brief](architecture-brief.md) · [Radicle research](radicle-research.md) · [Master plan context](master-plan-context.md) · [Logo](design/logo/README.md)
+[Run the prototype](#run-gitcommons) · [Architecture brief](architecture-brief.md) · [Radicle research](radicle-research.md) · [Master plan context](master-plan-context.md)
 
 </div>
+
+![GitCommons showing peer-to-peer discussions from 5chan Feedback beside the repository's commit and project links](design/preview/discussions.png)
 
 The likely architecture combines a Git-native peer-to-peer code layer with Bitsocial profiles, communities, discovery, reputation, funding and competing infrastructure services.
 
@@ -21,10 +23,33 @@ The likely architecture combines a Git-native peer-to-peer code layer with Bitso
 - **Code stays Git.** Repositories replicate peer to peer, Radicle-style, and existing projects can start by mirroring from GitHub.
 
 > [!NOTE]
-> **Vision stage.** This is research, not a build specification. The project belongs in [Phase 5 of the Bitsocial master plan](https://bitsocial.net/#master-plan-phase-5) and depends on Phase 2 profile nodes plus practical public RPC infrastructure.
+> **Prototype.** The Discussions reader runs locally today. The larger forge belongs in [Phase 5 of the Bitsocial master plan](https://bitsocial.net/#master-plan-phase-5) and depends on Phase 2 profile nodes plus practical public RPC infrastructure.
 
 > [!IMPORTANT]
 > GitCommons is a working name (see [Naming](#naming)). This project is independent and is not affiliated with or endorsed by GitHub, Inc. or the Git project.
+
+## Run GitCommons
+
+With Node 22.19 or newer and Corepack, run:
+
+```sh
+corepack yarn install --immutable
+corepack yarn dev
+```
+
+Open the local URL printed by Vite. The default Seedit page shows GitHub repository metadata and reads discussions from AskSeedit. Choose **Open repository → bitsocialnet/5chan** to read 5chan Feedback. These [example connections](examples) live in GitCommons until a project sets its own. Click a thread and choose **Reply in Seedit** to open the same Bitsocial post. Return to GitCommons to see replies once the community publishes its update.
+
+### Connect your repository
+
+Add `gitcommons.json` at the root of a public GitHub repository's default branch:
+
+```json
+{ "community": "your-project.bso" }
+```
+
+Use the community's actual `.bso` name or its `12D3KooW…` public key. Open `/#/OWNER/REPO/discussions` on your GitCommons instance and link to that URL from your README. The reader loads the manifest directly from GitHub and uses it ahead of any bundled example. No GitCommons registry or rebuild is required.
+
+GitCommons loads a root Markdown README from GitHub’s raw-file endpoint. Other README formats, repository metadata and the latest commit use GitHub’s public API. If its anonymous quota is exhausted, the reader labels the last known details and their date. The two examples include a dated snapshot for first-time visitors. The discussion reader loads on demand and uses Bitsocial peers. A community needs a reachable peer to serve its latest data. Posting uses the account and moderation challenges in Seedit. To test and serve a production build, run `corepack yarn test`, `corepack yarn build`, and `corepack yarn preview`. The built `dist/` directory can be served by any static web server over HTTPS or localhost.
 
 ## Documents
 

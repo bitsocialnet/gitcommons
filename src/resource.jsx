@@ -1,0 +1,39 @@
+import React, { useEffect, useState } from "react";
+
+export function useResource(load, key) {
+  const [result, setResult] = useState({ key, loading: true });
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    load(key, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setResult({ key, data });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted)
+          setResult((prev) => ({
+            ...(prev.key === key ? prev : {}),
+            key,
+            loading: false,
+            error: error.message,
+          }));
+      });
+    return () => controller.abort();
+  }, [load, key, revision]);
+  const state = result.key === key ? result : { loading: true };
+  return { ...state, retry: () => setRevision((n) => n + 1) };
+}
+
+export function Notice({ resource, loading }) {
+  if (resource.error)
+    return (
+      <p role="alert" className="notice">
+        {resource.error} <button onClick={resource.retry}>Try again</button>
+      </p>
+    );
+  return (
+    <p role="status" className="notice">
+      {loading}
+    </p>
+  );
+}

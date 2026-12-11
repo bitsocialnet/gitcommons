@@ -1,0 +1,121 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  isCommunity,
+  loadManifest,
+  loadCommit,
+  loadReadme,
+  parseManifest,
+  parseRoute,
+  seeditUrl,
+} from "../src/project.js";
+import { fromPeer, isProjectPost, isProjectReply, safeLink } from "../src/comments.js";
+
+const cid = "QmVZ62VuHYXavTwe9UN2kSMGy9SxxvYDn6jBfg4FpRPrfi";
+const replyCid = "Qmcw1B7GmPfm5WAXJQPG4EUrVC2rY5K8btsAZG8PqV2bob";
+const address = "askseedit.bso";
+
+test("only rate limits may use the labeled last known commit", async (t) => {
+  let respond = () =>
+    new Response(null, { status: 403, headers: { "x-ratelimit-remaining": "0" } });
+  t.mock.method(globalThis, "fetch", async () => respond());
+  const read = (repo) => loadCommit(repo, new AbortController().signal);
+  const pilot = await read("bitsocialnet/seedit");
+  assert.ok(pilot.cachedAt && pilot.sha);
+  await assert.rejects(read("other/repo"), /request limit/);
+  respond = () => Response.json([{ sha: "fresh" }]);
+  assert.deepEqual(await read("other/repo"), { sha: "fresh" });
+  respond = () => new Response(null, { status: 429 });
+  assert.equal((await read("other/repo")).sha, "fresh");
+  respond = () => new Response(null, { status: 404 });
+  await assert.rejects(read("bitsocialnet/seedit"), /404/);
+});
+
+test("root Markdown loads without spending a GitHub API request", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response("# Project"));
+  assert.deepEqual(await loadReadme("other/repo", new AbortController().signal), {
+    markdown: "# Project",
+  });
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(
+    fetch.mock.calls[0].arguments[0],
+    "https://raw.githubusercontent.com/other/repo/HEAD/README.md",
+  );
+});
+
+test("thread permalinks carry both the community and the original CID to Seedit", () => {
+  const route = parseRoute("#/bitsocialnet/seedit/discussions/" + address + "/" + cid);
+  assert.equal(
+    seeditUrl(route.address, route.cid),
+    "https://seedit.app/#/s/askseedit.bso/comments/" + cid,
+  );
+  assert.equal(parseRoute("#/bitsocialnet/seedit/readme/" + address + "/" + cid), null);
+  assert.equal(parseRoute("#/bitsocialnet/seedit/discussions/" + address), null);
+  assert.equal(parseRoute("#/bitsocialnet/../discussions"), null);
+  assert.equal(
+    parseRoute("#/bitsocialnet/seedit/discussions/" + address + "/" + cid + "/extra"),
+    null,
+  );
+});
+
+test("manifests accept supported names and public keys", () => {
+  assert.deepEqual(parseManifest({ community: address }), { community: address });
+  assert.ok(isCommunity("12D3KooWSoiSsECHbZESPmehhUpBZJQcYvnJH3HivjYJFY4iVxfE"));
+  assert.throws(() => parseManifest({ community: "../wrong" }));
+  assert.throws(() => parseManifest(null));
+});
+
+test("a second repository onboards with its remote root manifest, with no registry entry", async (t) => {
+  const mock = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ community: "other.bso" }),
+  );
+  assert.deepEqual(await loadManifest("maintainer/second", new AbortController().signal), {
+    community: "other.bso",
+    example: false,
+  });
+  assert.equal(
+    mock.mock.calls[0].arguments[0],
+    "https://raw.githubusercontent.com/maintainer/second/HEAD/gitcommons.json",
+  );
+});
+
+test("an upstream manifest takes precedence over a pilot and only a 404 enables the example", async (t) => {
+  let response = () => Response.json({ community: "project.bso" });
+  t.mock.method(globalThis, "fetch", async () => response());
+  const read = (repo) => loadManifest(repo, new AbortController().signal);
+  assert.equal((await read("bitsocialnet/seedit")).community, "project.bso");
+  response = () => new Response(null, { status: 404 });
+  assert.deepEqual(await read("bitsocialnet/seedit"), { community: address, example: true });
+  assert.equal(await read("other/repo"), null);
+  response = () => Response.json(null);
+  await assert.rejects(read("bitsocialnet/seedit"), /gitcommons.json/);
+  response = () => new Response(null, { status: 503 });
+  await assert.rejects(read("bitsocialnet/seedit"), /HTTP 503/);
+});
+test("a deep link cannot silently display a reply, another community, or an unrelated thread", () => {
+  const post = fromPeer({ cid, depth: 0, title: "Example" }, address);
+  assert.ok(isProjectPost(post, address, cid));
+  assert.equal(isProjectPost(post, "other.bso", cid), false);
+  const reply = fromPeer({ cid: replyCid, postCid: cid, depth: 1 }, address);
+  assert.equal(isProjectPost(reply, address, replyCid), false);
+  assert.ok(isProjectReply(reply, post));
+  assert.equal(isProjectReply({ ...reply, root: replyCid }, post), false);
+});
+
+test("removed content and non-web post links stay out of rendered contributions", () => {
+  const hidden = fromPeer(
+    {
+      removed: true,
+      content: "Example",
+      title: "Example",
+      author: { displayName: "Author" },
+      link: "https://example.org",
+    },
+    address,
+  );
+  assert.equal(hidden.content, null);
+  assert.equal(hidden.author, null);
+  assert.equal(hidden.link, null);
+  assert.equal(safeLink("file:///tmp/example"), undefined);
+  assert.equal(safeLink("https://example.org"), "https://example.org/");
+});
