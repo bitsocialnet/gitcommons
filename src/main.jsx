@@ -11,6 +11,8 @@ import {
   GitCommitHorizontal,
   Github,
   Globe2,
+  Files,
+  History,
   MessagesSquare,
   Network,
   Search,
@@ -25,16 +27,23 @@ import {
   loadCommit,
   loadManifest,
   loadRepo,
+  mirrorRepo,
+  mirrorHref,
   parseRoute,
   seeditUrl,
 } from "./project.js";
 import { Notice, useResource } from "./resource.jsx";
+import { loadMirrorProject, MirrorBrowser } from "./mirror.jsx";
 import Readme from "./readme.jsx";
 import Discussions from "./discussions.jsx";
 import "./style.css";
 
-const projectHref = (repo, tab = "discussions") => "#/" + repo + "/" + tab;
-const displayName = (name) => (name === "seedit" ? "Seedit" : name);
+const projectHref = (repo, tab = repo === mirrorRepo ? "files" : "discussions") =>
+  "#/" + repo + "/" + tab;
+function displayName(name) {
+  if (name === "gitcommons") return "GitCommons";
+  return name === "seedit" ? "Seedit" : name;
+}
 function OpenRepo({ dialog }) {
   const [error, setError] = useState("");
   const open = (e) => {
@@ -75,7 +84,7 @@ function OpenRepo({ dialog }) {
         {error && <p role="alert">{error}</p>}
       </form>
       <h3>Example projects</h3>
-      {Object.keys(examples).map((repo) => (
+      {[mirrorRepo, ...Object.keys(examples)].map((repo) => (
         <a
           key={repo}
           className="example"
@@ -91,7 +100,7 @@ function OpenRepo({ dialog }) {
   );
 }
 function Onboarding({ repo }) {
-  const link = location.origin + location.pathname + projectHref(repo);
+  const link = location.origin + location.pathname + projectHref(repo, "discussions");
   return (
     <div className="onboard">
       <h2>Connect a discussion community</h2>
@@ -105,13 +114,14 @@ function Onboarding({ repo }) {
     </div>
   );
 }
-function Sidebar({ repo, meta, commit, config }) {
+function Sidebar({ repo, meta, commit, config, mirror }) {
   const c = commit.data;
   return (
     <aside>
       <section>
         <h2>
-          <GitCommitHorizontal size={19} /> {c?.cachedAt ? "Last known commit" : "Latest commit"}
+          <GitCommitHorizontal size={19} />{" "}
+          {mirror ? "Mirror head" : c?.cachedAt ? "Last known commit" : "Latest commit"}
         </h2>
         {c ? (
           <>
@@ -153,6 +163,12 @@ function Sidebar({ repo, meta, commit, config }) {
             <Globe2 size={16} /> Project website <ArrowUpRight size={14} />
           </a>
         )}
+        {mirror && (
+          <div className="address">
+            <small>Radicle repository ID</small>
+            <code>{mirror.rid}</code>
+          </div>
+        )}
         {config && (
           <>
             <a className="resource-link" href={seeditUrl(config.community)}>
@@ -188,16 +204,18 @@ class ReaderBoundary extends Component {
     );
   }
 }
-function Project({ route }) {
+const tabTitles = {
+  files: "Files",
+  history: "History",
+  discussions: "Discussions",
+  readme: "README",
+};
+function ProjectLayout({ route, info, commit, config, mirror, children }) {
   const { repo, tab } = route;
   const [owner, name] = repo.split("/");
-  const info = useResource(loadRepo, repo);
-  const commit = useResource(loadCommit, repo);
-  const manifest = useResource(loadManifest, repo);
   const meta = info.data;
   useEffect(() => {
-    document.title =
-      displayName(name) + " · " + (tab === "readme" ? "README" : "Discussions") + " · GitCommons";
+    document.title = displayName(name) + " · " + tabTitles[tab] + " · GitCommons";
   }, [name, tab]);
   return (
     <main className="workspace">
@@ -205,13 +223,13 @@ function Project({ route }) {
         <div className="hero">
           <img className="tree" alt="" src={tree} />
           <div className="hero-content">
-            <a className="owner" href={"https://github.com/" + owner}>
+            <a className="owner" href={mirror ? mirrorHref() : "https://github.com/" + owner}>
               <FolderGit2 size={16} />
               {owner}
             </a>
             <h1>{displayName(meta?.name || name)}</h1>
             {meta?.description && <p>{meta.description}</p>}
-            {info.error && <Notice resource={info} />}
+            {info.error && tab !== "files" && tab !== "history" && <Notice resource={info} />}
           </div>
         </div>
         <div className="project-meta">
@@ -237,15 +255,39 @@ function Project({ route }) {
               Cached details
             </small>
           )}
-          <a href={"https://github.com/" + repo}>
-            GitHub <ArrowUpRight size={14} />
-          </a>
+          {mirror ? (
+            <span className="source-label">
+              <Network size={14} /> Local Radicle mirror
+            </span>
+          ) : (
+            <a href={"https://github.com/" + repo}>
+              GitHub <ArrowUpRight size={14} />
+            </a>
+          )}
         </div>
       </header>
       <div className="columns">
         <div className="reader">
           <nav className="tabs" aria-label="Project">
-            <a href={projectHref(repo)} aria-current={tab === "discussions" ? "page" : undefined}>
+            {repo === mirrorRepo && (
+              <>
+                <a href={mirrorHref()} aria-current={tab === "files" ? "page" : undefined}>
+                  <Files size={17} />
+                  Files
+                </a>
+                <a
+                  href={mirrorHref("history")}
+                  aria-current={tab === "history" ? "page" : undefined}
+                >
+                  <History size={17} />
+                  History
+                </a>
+              </>
+            )}
+            <a
+              href={projectHref(repo, "discussions")}
+              aria-current={tab === "discussions" ? "page" : undefined}
+            >
               <MessagesSquare size={18} />
               Discussions
             </a>
@@ -258,20 +300,68 @@ function Project({ route }) {
             </a>
           </nav>
           <ReaderBoundary key={repo + "/" + tab + "/" + (route.cid || "")}>
-            {tab === "readme" ? (
-              <Readme repo={repo} branch={meta?.default_branch} />
-            ) : manifest.loading || manifest.error ? (
-              <Notice resource={manifest} loading="Looking up the project community…" />
-            ) : manifest.data ? (
-              <Discussions repo={repo} config={manifest.data} route={route} />
-            ) : (
-              <Onboarding repo={repo} />
-            )}
+            {children}
           </ReaderBoundary>
         </div>
-        <Sidebar repo={repo} meta={meta} commit={commit} config={manifest.data} />
+        <Sidebar repo={repo} meta={meta} commit={commit} config={config} mirror={mirror} />
       </div>
     </main>
+  );
+}
+function RemoteProject({ route }) {
+  const { repo, tab } = route;
+  const info = useResource(loadRepo, repo);
+  const commit = useResource(loadCommit, repo);
+  const manifest = useResource(loadManifest, repo);
+  return (
+    <ProjectLayout route={route} info={info} commit={commit} config={manifest.data}>
+      {tab === "readme" ? (
+        <Readme repo={repo} branch={info.data?.default_branch} />
+      ) : manifest.loading || manifest.error ? (
+        <Notice resource={manifest} loading="Looking up the project community…" />
+      ) : manifest.data ? (
+        <Discussions repo={repo} config={manifest.data} route={route} />
+      ) : (
+        <Onboarding repo={repo} />
+      )}
+    </ProjectLayout>
+  );
+}
+function LocalProject({ route }) {
+  const project = useResource(loadMirrorProject, route.repo);
+  const mirror = project.data;
+  const head = mirror?.head;
+  const info = {
+    ...project,
+    data: mirror && {
+      name: mirror.name,
+      description: mirror.description,
+      default_branch: mirror.defaultBranch,
+    },
+  };
+  const commit = {
+    ...project,
+    data: head && {
+      sha: head.sha,
+      html_url: mirrorHref("files", head.sha),
+      commit: {
+        message: head.subject,
+        committer: { date: head.date },
+        author: { name: head.author },
+      },
+    },
+  };
+  return (
+    <ProjectLayout route={route} info={info} commit={commit} mirror={mirror}>
+      <MirrorBrowser route={route} project={project} />
+    </ProjectLayout>
+  );
+}
+function Project({ route }) {
+  return route.tab === "files" || route.tab === "history" ? (
+    <LocalProject route={route} />
+  ) : (
+    <RemoteProject route={route} />
   );
 }
 function App() {

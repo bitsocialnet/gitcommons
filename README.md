@@ -63,6 +63,12 @@ The verifier records the checked-out branch’s commit, imports all local branch
 
 Both nodes stop after the check. The ignored `.radicle/` directory retains `result.json`, the verified `clone/`, and the local identities and stores. Each run takes a new output directory and creates a new private RID.
 
+### Browse the local mirror
+
+Run the verifier above using `.radicle` in the app worktree. Start `corepack yarn dev` or serve a production build with `corepack yarn preview`. Open **Open repository → bitsocialnet/gitcommons → Files**. Choose **History**, open a commit and follow the folders to see the tree and file contents at that revision. **Path history** lists the commits that touched the selected path.
+
+The local server reads Git objects from the verifier’s receiving Radicle store. Files, downloads, history and repository metadata on these tabs work with GitHub disconnected and both Radicle nodes stopped. File permalinks pin the full commit SHA. The private mirror API is available on localhost in dev and preview. A standalone static build contains only the app.
+
 ## Documents
 
 | Document | Contents |

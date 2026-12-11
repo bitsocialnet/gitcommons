@@ -4,6 +4,14 @@ import snapshots from "../examples/repository-snapshots.json" with { type: "json
 
 export const examples = { "bitsocialnet/seedit": seedit, "bitsocialnet/5chan": fivechan };
 export const defaultRepo = "bitsocialnet/seedit";
+export const mirrorRepo = "bitsocialnet/gitcommons";
+export function mirrorHref(tab = "files", rev, path = "") {
+  const base = "#/" + mirrorRepo + "/" + tab;
+  if (!rev && !path) return base;
+  return [base, rev || "HEAD", ...path.split("/").filter(Boolean).map(encodeURIComponent)].join(
+    "/",
+  );
+}
 export const repoPattern = /^[a-z0-9](?:[a-z0-9-]{0,38})\/[a-z0-9_.-]{1,100}$/i;
 export const isRepo = (text) => repoPattern.test(text) && ![".", ".."].includes(text.split("/")[1]);
 export const isCommunity = (v) =>
@@ -17,11 +25,24 @@ export const isCid = (v) =>
 export function parseRoute(hash) {
   if (hash === "" || hash === "#" || hash === "#/")
     return { repo: defaultRepo, tab: "discussions" };
-  const [, owner, name, tab = "discussions", address, cid, ...rest] = hash
-    .replace(/\/$/, "")
-    .split("/");
+  const [, owner, name, section, ...parts] = hash.replace(/\/$/, "").split("/");
   const repo = (owner + "/" + name).toLowerCase();
-  if (!hash.startsWith("#/") || !isRepo(repo) || !owner || !name || rest.length) return null;
+  if (!hash.startsWith("#/") || !isRepo(repo) || !owner || !name) return null;
+  const tab = section ?? (repo === mirrorRepo ? "files" : "discussions");
+  if (repo === mirrorRepo && (tab === "files" || tab === "history")) {
+    const [rev, ...segments] = parts;
+    if (rev !== undefined && rev !== "HEAD" && !/^[0-9a-f]{40}$/.test(rev)) return null;
+    try {
+      const decoded = segments.map(decodeURIComponent);
+      if (decoded.some((s) => !s || s === "." || s === ".." || s.includes("/") || s.includes("\0")))
+        return null;
+      return { repo, tab, rev, path: decoded.join("/") };
+    } catch {
+      return null;
+    }
+  }
+  const [address, cid, ...rest] = parts;
+  if (rest.length) return null;
   if (tab !== "readme" && tab !== "discussions") return null;
   if (address !== undefined && !(tab === "discussions" && isCommunity(address) && isCid(cid)))
     return null;
