@@ -3,8 +3,8 @@ import fivechan from "../examples/5chan/gitcommons.json" with { type: "json" };
 import snapshots from "../examples/repository-snapshots.json" with { type: "json" };
 
 export const examples = { "bitsocialnet/seedit": seedit, "bitsocialnet/5chan": fivechan };
-export const defaultRepo = "bitsocialnet/seedit";
 export const mirrorRepo = "bitsocialnet/gitcommons";
+export const defaultRepo = mirrorRepo;
 export function mirrorHref(tab = "files", rev, path = "") {
   const base = "#/" + mirrorRepo + "/" + tab;
   if (!rev && !path) return base;
@@ -24,7 +24,7 @@ export const isCid = (v) =>
 
 export function parseRoute(hash) {
   if (hash === "" || hash === "#" || hash === "#/")
-    return { repo: defaultRepo, tab: "discussions" };
+    return { repo: defaultRepo, tab: "files", path: "" };
   const [, owner, name, section, ...parts] = hash.replace(/\/$/, "").split("/");
   const repo = (owner + "/" + name).toLowerCase();
   if (!hash.startsWith("#/") || !isRepo(repo) || !owner || !name) return null;

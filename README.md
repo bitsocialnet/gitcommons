@@ -23,7 +23,7 @@ The likely architecture combines a Git-native peer-to-peer code layer with Bitso
 - **Code stays Git.** Repositories replicate peer to peer, Radicle-style, and existing projects can start by mirroring from GitHub.
 
 > [!NOTE]
-> **Prototype.** The Discussions reader runs locally today. The larger forge belongs in [Phase 5 of the Bitsocial master plan](https://bitsocial.net/#master-plan-phase-5) and depends on Phase 2 profile nodes plus practical public RPC infrastructure.
+> **Prototype.** The static app serves repository files, commit history and Discussions. The larger forge belongs in [Phase 5 of the Bitsocial master plan](https://bitsocial.net/#master-plan-phase-5) and depends on Phase 2 profile nodes plus practical public RPC infrastructure.
 
 > [!IMPORTANT]
 > GitCommons is a working name (see [Naming](#naming)). This project is independent and is not affiliated with or endorsed by GitHub, Inc. or the Git project.
@@ -37,7 +37,7 @@ corepack yarn install --immutable
 corepack yarn dev
 ```
 
-Open the local URL printed by Vite. The default Seedit page shows GitHub repository metadata and reads discussions from AskSeedit. Choose **Open repository → bitsocialnet/5chan** to read 5chan Feedback. These [example connections](examples) live in GitCommons until a project sets its own. Click a thread and choose **Reply in Seedit** to open the same Bitsocial post. Return to GitCommons to see replies once the community publishes its update.
+Open the local URL printed by Vite. The homepage opens GitCommons Files. Select **Open repository → bitsocialnet/seedit** to read AskSeedit discussions. Choose **Open repository → bitsocialnet/5chan** to read 5chan Feedback. These [example connections](examples) live in GitCommons until a project sets its own. Click a thread and choose **Reply in Seedit** to open the same Bitsocial post. Return to GitCommons to see replies once the community publishes its update.
 
 ### Connect your repository
 
@@ -63,11 +63,11 @@ The verifier records the checked-out branch’s commit, imports all local branch
 
 Both nodes stop after the check. The ignored `.radicle/` directory retains `result.json`, the verified `clone/`, and the local identities and stores. Each run takes a new output directory and creates a new private RID.
 
-### Browse the local mirror
+### Browse the published mirror
 
-Run the verifier above using `.radicle` in the app worktree. Start `corepack yarn dev` or serve a production build with `corepack yarn preview`. Open **Open repository → bitsocialnet/gitcommons → Files**. Choose **History**, open a commit and follow the folders to see the tree and file contents at that revision. **Path history** lists the commits that touched the selected path.
+Open **History**, choose a commit, then browse its directories and files. **Path history** shows the commits that touched a file or directory. File permalinks pin the full commit SHA.
 
-The local server reads Git objects from the verifier’s receiving Radicle store. Files, downloads, history and repository metadata on these tabs work with GitHub disconnected and both Radicle nodes stopped. File permalinks pin the full commit SHA. The private mirror API is available on localhost in dev and preview. A standalone static build contains only the app.
+The build exports only the Git objects reachable from the public `master` revision pinned in `snapshot.json`. It uses the verified receiving Radicle store when available, or the identical objects from a full checkout. Archive and shallow builds fetch the pinned public revision during the build. Update the pin to publish a newer snapshot. Vercel serves `dist/` as static files. Files and History work with GitHub unreachable at runtime.
 
 ## Documents
 

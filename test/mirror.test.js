@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer } from "node:http";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { mirrorMiddleware } from "../scripts/mirror-api.js";
+import { exportSnapshot } from "../scripts/export-mirror.js";
+import { selectHistory } from "../src/snapshot.js";
 import { mirrorHref, mirrorRepo, parseRoute } from "../src/project.js";
 
 test("mirror permalinks round-trip nested Git filenames", () => {
@@ -23,7 +23,7 @@ test("mirror permalinks round-trip nested Git filenames", () => {
   assert.equal(parseRoute("#/bitsocialnet/seedit/files"), null);
 });
 
-test("the receiving Git store serves history and revision-pinned file bytes", async (t) => {
+test("the static snapshot contains only the pinned history, trees and file bytes", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "gitcommons-reader-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const rid = "rad:z123456";
@@ -64,52 +64,42 @@ test("the receiving Git store serves history and revision-pinned file bytes", as
   git("commit", "-qm", "Revise the guide");
   const head = git("rev-parse", "HEAD");
   git("clone", "-q", "--bare", "--no-local", ".", bare);
-  const read = mirrorMiddleware(root);
-  const server = createServer((req, res) =>
-    read(req, res, () => {
-      res.statusCode = 404;
-      res.end();
-    }),
-  );
-  await new Promise((resolve, reject) =>
-    server.once("error", reject).listen(0, "127.0.0.1", resolve),
-  );
-  t.after(() => new Promise((resolve) => server.close(resolve)));
-  const api = (op, query = {}) =>
-    fetch(
-      "http://127.0.0.1:" +
-        server.address().port +
-        "/api/mirror/" +
-        op +
-        "?" +
-        new URLSearchParams(query),
-    );
-  const json = async (op, query) => {
-    const response = await api(op, query);
-    const body = await response.json();
-    assert.equal(response.status, 200, JSON.stringify(body));
-    return body;
-  };
-
-  const history = await json("history", { path: file });
+  const directory = path.join(root, "public");
+  exportSnapshot(bare, { head, defaultBranch: "main" }, directory);
+  const json = async (file) => JSON.parse(await readFile(path.join(directory, file + ".json")));
+  assert.equal((await json("project")).head.sha, head);
+  const history = await json("history/" + head);
   assert.deepEqual(
-    history.commits.map((c) => [c.sha, c.subject]),
-    [
-      [head, "Revise the guide"],
-      [old, "Create the guide"],
-    ],
+    selectHistory(history, head, file).commits.map((c) => c.sha),
+    [head, old],
+  );
+  assert.deepEqual(selectHistory(history, old, "binary").commits, []);
+  assert.deepEqual(
+    selectHistory(history, head, "docs").commits.map((c) => c.sha),
+    [head, old],
+  );
+  for (const [rev, expected] of [
+    [old, "first version\n"],
+    [head, "second version\n"],
+  ]) {
+    let tree = (await json("commits/" + rev)).tree;
+    for (const part of file.split("/"))
+      tree = (await json("trees/" + tree)).find((e) => e.name === part).oid;
+    assert.equal(await readFile(path.join(directory, "blobs", tree + ".bin"), "utf8"), expected);
+  }
+  const binary = (await json("trees/" + (await json("commits/" + head)).tree)).find(
+    (e) => e.name === "binary",
   );
   assert.deepEqual(
-    (await json("files", { rev: old, path: "docs/guide" })).entries.map((e) => e.name),
-    [path.basename(file)],
-  );
-  assert.equal((await json("files", { rev: old, path: file })).text, "first version\n");
-  assert.equal((await json("files", { path: file })).text, "second version\n");
-  assert.equal((await json("files", { path: "binary" })).text, undefined);
-  assert.deepEqual(
-    Buffer.from(await (await api("download", { path: "binary" })).arrayBuffer()),
+    await readFile(path.join(directory, "blobs", binary.oid + ".bin")),
     Buffer.from([0, 254, 20]),
   );
-  assert.equal((await api("files", { rev: old, path: "binary" })).status, 404);
-  assert.equal((await api("files", { rev: "f".repeat(40) })).status, 404);
+  const oldDirectory = path.join(root, "historical");
+  exportSnapshot(bare, { head: old }, oldDirectory);
+  await assert.rejects(readFile(path.join(oldDirectory, "blobs", binary.oid + ".bin")), {
+    code: "ENOENT",
+  });
+  await assert.rejects(readFile(path.join(oldDirectory, "commits", head + ".json")), {
+    code: "ENOENT",
+  });
 });

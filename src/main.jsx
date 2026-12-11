@@ -33,7 +33,8 @@ import {
   seeditUrl,
 } from "./project.js";
 import { Notice, useResource } from "./resource.jsx";
-import { loadMirrorProject, MirrorBrowser } from "./mirror.jsx";
+import { loadMirrorProject } from "./snapshot.js";
+import { MirrorBrowser } from "./mirror.jsx";
 import Readme from "./readme.jsx";
 import Discussions from "./discussions.jsx";
 import "./style.css";
@@ -163,12 +164,6 @@ function Sidebar({ repo, meta, commit, config, mirror }) {
             <Globe2 size={16} /> Project website <ArrowUpRight size={14} />
           </a>
         )}
-        {mirror && (
-          <div className="address">
-            <small>Radicle repository ID</small>
-            <code>{mirror.rid}</code>
-          </div>
-        )}
         {config && (
           <>
             <a className="resource-link" href={seeditUrl(config.community)}>
@@ -257,7 +252,7 @@ function ProjectLayout({ route, info, commit, config, mirror, children }) {
           )}
           {mirror ? (
             <span className="source-label">
-              <Network size={14} /> Local Radicle mirror
+              <Network size={14} /> Radicle snapshot
             </span>
           ) : (
             <a href={"https://github.com/" + repo}>
@@ -392,7 +387,7 @@ function App() {
       ) : (
         <main className="workspace onboard">
           <h1>Page not found</h1>
-          <a href={projectHref(defaultRepo)}>Open the Seedit project</a>
+          <a href={projectHref(defaultRepo)}>Open GitCommons</a>
         </main>
       )}
       <footer>

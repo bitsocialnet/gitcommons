@@ -3,3 +3,6 @@ node_modules/
 dist/
 .yarn/
 /.radicle/
+.snapshot/
+.vercel/
+.env*

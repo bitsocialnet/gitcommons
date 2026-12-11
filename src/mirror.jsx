@@ -11,25 +11,7 @@ import {
 import { mirrorHref } from "./project.js";
 import { Notice, useResource } from "./resource.jsx";
 
-function api(endpoint, sha, path, page) {
-  const url = new URL("api/mirror/" + endpoint, document.baseURI);
-  if (sha) url.searchParams.set("rev", sha);
-  if (path) url.searchParams.set("path", path);
-  if (page > 1) url.searchParams.set("page", page);
-  return url.href;
-}
-async function loadJson(url, signal) {
-  const response = await fetch(url, { signal, credentials: "omit" });
-  if (!response.headers.get("content-type")?.includes("application/json")) {
-    throw new Error(
-      "The Files and History reader needs a local GitCommons server with a verified Radicle mirror.",
-    );
-  }
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Could not read the local mirror.");
-  return data;
-}
-export const loadMirrorProject = (_, signal) => loadJson(api("project"), signal);
+import { blobUrl, loadFiles, loadHistory } from "./snapshot.js";
 
 function Breadcrumbs({ path, sha }) {
   const parts = path ? path.split("/") : [];
@@ -84,7 +66,7 @@ function FileTree({ entries, sha, path }) {
 }
 
 function Files({ path, sha, head }) {
-  const result = useResource(loadJson, api("files", sha, path));
+  const result = useResource(loadFiles, JSON.stringify([sha, path]));
   return (
     <>
       <div className="code-heading">
@@ -121,7 +103,11 @@ function Files({ path, sha, head }) {
               {result.data.mode === "120000" ? "Symbolic link" : "File"} ·{" "}
               {sizeLabel(result.data.size)}
             </span>
-            <a className="code-link" href={api("download", sha, path)} download>
+            <a
+              className="code-link"
+              href={blobUrl(result.data.oid)}
+              download={path.split("/").at(-1)}
+            >
               <Download size={14} /> Download
             </a>
           </div>
@@ -137,9 +123,9 @@ function Files({ path, sha, head }) {
     </>
   );
 }
-function Commits({ path, sha }) {
+function Commits({ path, sha, head }) {
   const [page, setPage] = useState(1);
-  const result = useResource(loadJson, api("history", sha, path, page));
+  const result = useResource(loadHistory, JSON.stringify([head, sha, path, page]));
   return (
     <>
       <div className="code-heading">
@@ -193,11 +179,11 @@ function Commits({ path, sha }) {
 }
 export function MirrorBrowser({ route, project }) {
   if (!project.data || project.error)
-    return <Notice resource={project} loading="Opening the local Radicle mirror…" />;
+    return <Notice resource={project} loading="Opening the published snapshot…" />;
   const head = project.data.head.sha;
   const sha = route.rev && route.rev !== "HEAD" ? route.rev : head;
   return route.tab === "history" ? (
-    <Commits key={sha + "/" + route.path} path={route.path} sha={sha} />
+    <Commits head={head} key={sha + "/" + route.path} path={route.path} sha={sha} />
   ) : (
     <Files path={route.path} sha={sha} head={head} />
   );
