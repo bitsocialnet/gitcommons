@@ -51,6 +51,18 @@ Use the community's actual `.bso` name or its `12D3KooW…` public key. Open `/#
 
 GitCommons loads a root Markdown README from GitHub’s raw-file endpoint. Other README formats, repository metadata and the latest commit use GitHub’s public API. If its anonymous quota is exhausted, the reader labels the last known details and their date. The two examples include a dated snapshot for first-time visitors. The discussion reader loads on demand and uses Bitsocial peers. A community needs a reachable peer to serve its latest data. Posting uses the account and moderation challenges in Seedit. To test and serve a production build, run `corepack yarn test`, `corepack yarn build`, and `corepack yarn preview`. The built `dist/` directory can be served by any static web server over HTTPS or localhost.
 
+### Verify a Radicle mirror
+
+On macOS, with Python 3.9+, Git and the [Radicle 1.10.3 CLI and node](https://radicle.dev/download) on your path, run this from the worktree:
+
+```sh
+python3 scripts/verify-radicle-mirror.py .radicle
+```
+
+The verifier records the checked-out branch’s commit, imports all local branches and tags into a private seed, and clones by Radicle ID from a fresh peer. macOS restricts both nodes to loopback. The peer checks that GitHub is unreachable and that it cannot read the source Git database or seed files. The proof compares the clone’s HEAD and all received branch and tag IDs with the source, then runs `git fsck --full` on the checkout and the receiving object store.
+
+Both nodes stop after the check. The ignored `.radicle/` directory retains `result.json`, the verified `clone/`, and the local identities and stores. Each run takes a new output directory and creates a new private RID.
+
 ## Documents
 
 | Document | Contents |
