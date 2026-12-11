@@ -5,6 +5,8 @@ import {
   useComment,
   useReplies,
   resolveReplySortType,
+  getAvailableReplySortTypes,
+  isFlatSortType,
 } from "@bitsocial/bitsocial-react-hooks";
 import {
   doesCommentMatchCommunityRef,
@@ -53,9 +55,14 @@ function PeerTopics({ repo, address, identifier, community }) {
 function PeerThread({ address, identifier, community, cid }) {
   const comment = useComment({ community: identifier, commentCid: cid });
   const belongs = comment.timestamp && doesCommentMatchCommunityRef(comment, identifier, community);
+  const flatSort =
+    resolveReplySortType(comment, "oldFlat") ??
+    getAvailableReplySortTypes(comment).find(isFlatSortType);
+  const sortType =
+    flatSort ?? resolveReplySortType(comment, "old") ?? resolveReplySortType(comment);
   const result = useReplies({
     comment: belongs ? comment : undefined,
-    sortType: resolveReplySortType(comment, "old") ?? resolveReplySortType(comment),
+    sortType,
     flat: true,
     streamPage: true,
     validateOptimistically: false,
@@ -107,6 +114,7 @@ function PeerThread({ address, identifier, community, cid }) {
       <Thread
         post={post}
         replies={replies}
+        nestedPagesMissing={!flatSort && replies.some((reply) => reply.hasUnloadedReplies)}
         more={result.hasMore ? result.loadMore : null}
         refresh={refresh}
       />

@@ -73,7 +73,7 @@ function Body({ comment }) {
     </>
   );
 }
-export function Thread({ post, replies, more, refresh }) {
+export function Thread({ post, replies, more, refresh, nestedPagesMissing }) {
   return (
     <article className="thread">
       <h2>{discussionTitle(post)}</h2>
@@ -114,6 +114,14 @@ export function Thread({ post, replies, more, refresh }) {
       ) : (
         <p className="muted">
           {post.replyCount > 0 ? "Waiting for replies from this source." : "No replies yet."}
+        </p>
+      )}
+      {nestedPagesMissing && (
+        <p className="notice">
+          Some nested replies are on separate pages.{" "}
+          <a href={seeditUrl(post.community, post.cid)} target="_blank" rel="noreferrer">
+            View the full thread in Seedit
+          </a>
         </p>
       )}
       {more && (

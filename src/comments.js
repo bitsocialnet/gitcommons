@@ -1,5 +1,14 @@
 import { isCid } from "./project.js";
 
+function hasUnloadedReplies(row) {
+  const pages = Object.values(row.replies?.pages ?? {});
+  return (
+    Object.keys(row.replies?.pageCids ?? {}).length > 0 ||
+    pages.some((page) => page?.nextCid) ||
+    (pages.length === 0 && row.replyCount > 0)
+  );
+}
+
 export function fromPeer(row, address) {
   const hidden = !!(row.deleted || row.removed || row.pendingApproval);
   return {
@@ -15,6 +24,7 @@ export function fromPeer(row, address) {
     author: hidden ? null : row.author?.displayName || row.author?.address,
     timestamp: row.timestamp,
     replyCount: row.replyCount,
+    hasUnloadedReplies: row.depth > 0 && hasUnloadedReplies(row),
   };
 }
 export function isProjectPost(post, address, cid = post.cid) {

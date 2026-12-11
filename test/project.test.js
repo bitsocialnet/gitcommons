@@ -126,6 +126,18 @@ test("a deep link cannot silently display a reply, another community, or an unre
   assert.equal(isProjectReply({ ...reply, root: replyCid }, post), false);
 });
 
+test("a hierarchical reply distinguishes embedded children from unloaded pages", () => {
+  const row = { cid: replyCid, postCid: cid, depth: 1, replyCount: 1 };
+  const reply = (replies) => fromPeer({ ...row, replies }, address);
+  assert.equal(reply({ pages: { new: { comments: [{}] } } }).hasUnloadedReplies, false);
+  assert.equal(
+    reply({ pages: { new: { comments: [{}], nextCid: cid } } }).hasUnloadedReplies,
+    true,
+  );
+  assert.equal(reply({ pageCids: { new: cid } }).hasUnloadedReplies, true);
+  assert.equal(reply(undefined).hasUnloadedReplies, true);
+});
+
 test("removed content and non-web post links stay out of rendered contributions", () => {
   const hidden = fromPeer(
     {
