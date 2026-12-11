@@ -144,13 +144,18 @@ function Sidebar({ repo, meta, commit, config, mirror }) {
             {c.cachedAt && (
               <small className="cached">
                 Checked {new Date(c.cachedAt).toLocaleDateString()}.{" "}
-                <button onClick={commit.retry}>Check again</button>
+                {!commit.error && (
+                  <button onClick={commit.retry} disabled={commit.loading}>
+                    {commit.loading ? "Checking…" : "Check again"}
+                  </button>
+                )}
               </small>
             )}
           </>
         ) : (
           <Notice resource={commit} loading="Loading latest commit…" />
         )}
+        {c && commit.error && <Notice resource={commit} />}
       </section>
       <section>
         <h2>

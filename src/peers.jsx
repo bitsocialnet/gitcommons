@@ -1,5 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useCommunity, useFeed, useComment, useReplies } from "@bitsocial/bitsocial-react-hooks";
+import {
+  useCommunity,
+  useFeed,
+  useComment,
+  useReplies,
+  resolveReplySortType,
+} from "@bitsocial/bitsocial-react-hooks";
 import {
   doesCommentMatchCommunityRef,
   doesReplyMatchParentCommunity,
@@ -49,7 +55,7 @@ function PeerThread({ address, identifier, community, cid }) {
   const belongs = comment.timestamp && doesCommentMatchCommunityRef(comment, identifier, community);
   const result = useReplies({
     comment: belongs ? comment : undefined,
-    sortType: "old",
+    sortType: resolveReplySortType(comment, "old") ?? resolveReplySortType(comment),
     flat: true,
     streamPage: true,
     validateOptimistically: false,

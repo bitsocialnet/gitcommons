@@ -7,6 +7,7 @@ import {
   loadReadme,
   parseManifest,
   parseRoute,
+  resolveReadmeRef,
   seeditUrl,
 } from "../src/project.js";
 import { fromPeer, isProjectPost, isProjectReply, safeLink } from "../src/comments.js";
@@ -29,6 +30,19 @@ test("only rate limits may use the labeled last known commit", async (t) => {
   assert.equal((await read("other/repo")).sha, "fresh");
   respond = () => new Response(null, { status: 404 });
   await assert.rejects(read("bitsocialnet/seedit"), /404/);
+});
+
+test("README links and images resolve within the selected repo and revision", () => {
+  const raw = "https://raw.githubusercontent.com/other/repo/main/";
+  const blob = "https://github.com/other/repo/blob/main/";
+  const readme = "docs/README.md";
+  assert.equal(resolveReadmeRef("/assets/logo.png", raw, readme).href, raw + "assets/logo.png");
+  assert.equal(resolveReadmeRef("/docs/guide.md", blob, readme).href, blob + "docs/guide.md");
+  assert.equal(resolveReadmeRef("guide.md", blob, readme).href, blob + "docs/guide.md");
+  assert.equal(
+    resolveReadmeRef("//example.org/logo.png", raw, readme).href,
+    "https://example.org/logo.png",
+  );
 });
 
 test("root Markdown loads without spending a GitHub API request", async (t) => {
@@ -63,6 +77,16 @@ test("manifests accept supported names and public keys", () => {
   assert.ok(isCommunity("12D3KooWSoiSsECHbZESPmehhUpBZJQcYvnJH3HivjYJFY4iVxfE"));
   assert.throws(() => parseManifest({ community: "../wrong" }));
   assert.throws(() => parseManifest(null));
+});
+
+test("community routes and manifests normalize names while preserving public keys", () => {
+  for (const [input, expected] of [
+    ["AskSeedit.BSO", "askseedit.bso"],
+    ["12D3KooW" + "Ab".repeat(22), "12D3KooW" + "Ab".repeat(22)],
+  ]) {
+    assert.equal(parseManifest({ community: input }).community, expected);
+    assert.equal(parseRoute("#/owner/project/discussions/" + input + "/" + cid).address, expected);
+  }
 });
 
 test("a second repository onboards with its remote root manifest, with no registry entry", async (t) => {

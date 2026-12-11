@@ -21,7 +21,11 @@ export function useResource(load, key) {
     return () => controller.abort();
   }, [load, key, revision]);
   const state = result.key === key ? result : { loading: true };
-  return { ...state, retry: () => setRevision((n) => n + 1) };
+  const retry = () => {
+    setResult((prev) => ({ key, data: prev.key === key ? prev.data : undefined, loading: true }));
+    setRevision((n) => n + 1);
+  };
+  return { ...state, retry };
 }
 
 export function Notice({ resource, loading }) {

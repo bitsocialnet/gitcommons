@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
-import { loadReadme } from "./project.js";
+import { loadReadme, resolveReadmeRef } from "./project.js";
 import { Notice, useResource } from "./resource.jsx";
 
 function readmeContent(html, repo, branch) {
@@ -58,8 +58,7 @@ function readmeContent(html, repo, branch) {
     const attr = image ? "src" : "href";
     const ref = el.getAttribute(attr);
     try {
-      const relativeBase = new URL(path, image ? raw : blob);
-      const url = new URL(ref, relativeBase);
+      const url = resolveReadmeRef(ref, image ? raw : blob, path);
       if (!["https:", "http:"].includes(url.protocol)) throw new Error();
       el.setAttribute(attr, url.href);
       if (image) el.setAttribute("loading", "lazy");

@@ -94,12 +94,21 @@ test("the static snapshot contains only the pinned history, trees and file bytes
     await readFile(path.join(directory, "blobs", binary.oid + ".bin")),
     Buffer.from([0, 254, 20]),
   );
-  const oldDirectory = path.join(root, "historical");
-  exportSnapshot(bare, { head: old }, oldDirectory);
-  await assert.rejects(readFile(path.join(oldDirectory, "blobs", binary.oid + ".bin")), {
+  const inherited = process.env.GIT_DIR;
+  try {
+    process.env.GIT_DIR = path.join(root, "unrelated.git");
+    exportSnapshot(bare, { head: old }, directory);
+  } finally {
+    if (inherited === undefined) delete process.env.GIT_DIR;
+    else process.env.GIT_DIR = inherited;
+  }
+  assert.equal((await json("project")).head.sha, old);
+  assert.throws(() => exportSnapshot(bare, { head: "f".repeat(40) }, directory));
+  assert.equal((await json("project")).head.sha, old);
+  await assert.rejects(readFile(path.join(directory, "blobs", binary.oid + ".bin")), {
     code: "ENOENT",
   });
-  await assert.rejects(readFile(path.join(oldDirectory, "commits", head + ".json")), {
+  await assert.rejects(readFile(path.join(directory, "commits", head + ".json")), {
     code: "ENOENT",
   });
 });

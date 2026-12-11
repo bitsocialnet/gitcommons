@@ -19,6 +19,7 @@ export const isCommunity = (v) =>
   v.length <= 253 &&
   (/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+bso$/i.test(v) ||
     /^12D3KooW[1-9A-HJ-NP-Za-km-z]{44}$/.test(v));
+const normalizeCommunity = (address) => (address?.includes(".") ? address.toLowerCase() : address);
 export const isCid = (v) =>
   typeof v === "string" && /^(?:Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{20,100})$/.test(v);
 
@@ -46,7 +47,7 @@ export function parseRoute(hash) {
   if (tab !== "readme" && tab !== "discussions") return null;
   if (address !== undefined && !(tab === "discussions" && isCommunity(address) && isCid(cid)))
     return null;
-  return { repo, tab, address, cid };
+  return { repo, tab, address: normalizeCommunity(address), cid };
 }
 export function seeditUrl(address, cid) {
   return (
@@ -59,7 +60,7 @@ export function seeditUrl(address, cid) {
 export function parseManifest(value) {
   if (!isCommunity(value?.community))
     throw new Error("gitcommons.json needs a .bso community name or a community public key.");
-  return { community: value.community };
+  return { community: normalizeCommunity(value.community) };
 }
 export async function request(url, signal, options = {}) {
   const { allowMissing, asText, headers } = options;
@@ -112,6 +113,12 @@ async function githubRecord(repo, field, signal) {
 }
 export const loadRepo = (repo, signal) => githubRecord(repo, "repository", signal);
 export const loadCommit = (repo, signal) => githubRecord(repo, "commit", signal);
+export function resolveReadmeRef(ref, repositoryRoot, readmePath) {
+  // A single leading slash in a README refers to the root of the selected revision.
+  if (ref.startsWith("/") && !ref.startsWith("//")) return new URL("." + ref, repositoryRoot);
+  return new URL(ref, new URL(readmePath, repositoryRoot));
+}
+
 export async function loadReadme(repo, signal) {
   const markdown = await request(
     "https://raw.githubusercontent.com/" + repo + "/HEAD/README.md",
