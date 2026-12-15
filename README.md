@@ -30,7 +30,7 @@ The likely architecture combines a Git-native peer-to-peer code layer with Bitso
 
 ## Run GitCommons
 
-With Node 22.19 or newer and Corepack, run:
+Use Node 22.24.0 (see `.nvmrc`) and Corepack to run GitCommons.
 
 ```sh
 corepack yarn install --immutable
