@@ -29,7 +29,8 @@ export type Transfer = {
   expected?: (bytes: number) => void;
   signal: AbortSignal;
   status: (text: string) => void;
-  progress: (bytes: number, peers: number) => void;
+  // bytes counts all traffic. current is the size of the download in progress.
+  progress: (bytes: number, peers: number, current?: number) => void;
   received: Receive;
   fail: (reason: string) => void;
 };
@@ -40,7 +41,7 @@ type Swarm = {
   serve: boolean;
   follow: boolean;
   signal: AbortSignal;
-  progress: (received: number, served: number, peers: number) => void;
+  progress: (received: number, served: number, peers: number, current?: number) => void;
   received: Receive;
   tracker?: string;
   upToDate?: () => void;
@@ -67,7 +68,8 @@ export async function openSwarm(s: Swarm) {
   const heads = room.makeAction<string, string>("git-head", { kind: "request" });
   const chunks = room.makeAction<string, Uint8Array>("git-pack", { kind: "request" });
   const ids = () => Object.keys(room.getPeers());
-  const traffic = (down = 0, up = 0) => s.progress(down, up, ids().length);
+  const traffic = (down = 0, up = 0, current?: number) =>
+    s.progress(down, up, ids().length, current);
   heads.onRequest(() => {
     const seed = s.local();
     return s.serve && seed && !signal.aborted ? descriptor(seed.origin) : "";
@@ -117,6 +119,7 @@ export async function openSwarm(s: Swarm) {
           s.expected?.(length);
           if (!partial || partial.digest !== next.digest || partial.reuse !== plan.reuse)
             partial = { digest: next.digest, reuse: plan.reuse, parts: [], offset: 0 };
+          traffic(0, 0, partial.offset);
           while (partial.offset < length) {
             signal.throwIfAborted();
             const data = await chunks.request(
@@ -129,7 +132,7 @@ export async function openSwarm(s: Swarm) {
             );
             partial.parts.push(new Uint8Array(data));
             partial.offset += data.length;
-            traffic(data.length);
+            traffic(data.length, 0, partial.offset);
           }
           const wire = new Blob(partial.parts);
           partial = undefined;
@@ -178,7 +181,7 @@ export async function discover(t: Transfer) {
     received: t.received,
     expected: t.expected,
     upToDate: () => t.status("This peer has the same revision. Listening for updates…"),
-    progress: (down, up, peers) => t.progress((total += down + up), peers),
+    progress: (down, up, peers, current) => t.progress((total += down + up), peers, current),
   });
 }
 function encode(sdp: string) {
@@ -223,10 +226,24 @@ export async function pair(t: Transfer) {
   if (!bundle) t.expected?.(expected);
   signal.throwIfAborted();
   const pc = new RTCPeerConnection({ iceServers: [] });
-  const timeout = setTimeout(() => {
-    if (!done && pc.connectionState !== "connected")
-      t.fail("Pairing expired. Create a new direct invite.");
-  }, 180000);
+  let done = false;
+  // Expire an unanswered invite, and a transfer that stops making progress.
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  function idle() {
+    clearTimeout(timeout);
+    if (done || signal.aborted) return;
+    timeout = setTimeout(() => {
+      if (done || signal.aborted) return;
+      done = true;
+      t.fail(
+        pc.connectionState === "connected"
+          ? "Transfer stalled. Create a new direct invite."
+          : "Pairing expired. Create a new direct invite.",
+      );
+      pc.close();
+    }, 180000);
+  }
+  idle();
   signal.addEventListener(
     "abort",
     () => {
@@ -235,7 +252,6 @@ export async function pair(t: Transfer) {
     },
     { once: true },
   );
-  let done = false;
   const fail = () => {
     if (!signal.aborted && !done)
       t.fail("Direct connection failed. Try a fresh invite on the same network.");
@@ -260,10 +276,12 @@ export async function pair(t: Transfer) {
     let requested = false;
     channel.onmessage = async ({ data }) => {
       if (done || signal.aborted) return;
+      idle();
       try {
         if (bundle) {
           if (data === "complete" && wire && total === wire.size) {
             done = true;
+            clearTimeout(timeout);
             t.status("Sent. The recipient is verifying the Git history.");
             return;
           }
@@ -276,6 +294,7 @@ export async function pair(t: Transfer) {
         if (data === "end") {
           check(total === expected);
           done = true;
+          clearTimeout(timeout);
           channel.send("complete");
           const restored = await plan.restore(new Blob(pieces));
           pieces.length = 0;
@@ -291,7 +310,7 @@ export async function pair(t: Transfer) {
         );
         pieces.push(data);
         total += data.byteLength;
-        if (total % chunkSize === 0 || total === expected) t.progress(total, 1);
+        if (total % chunkSize === 0 || total === expected) t.progress(total, 1, total);
       } catch (e) {
         if (!signal.aborted) t.fail(e instanceof Error ? e.message : "Invalid peer transfer.");
       }
@@ -312,6 +331,7 @@ export async function pair(t: Transfer) {
           for (let pos = 0; pos < data.byteLength; pos += 16384)
             channel.send(data.slice(pos, pos + 16384));
           total += data.byteLength;
+          idle();
           t.progress(total, 1);
         }
         if (total === wire.size) {

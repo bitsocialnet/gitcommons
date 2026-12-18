@@ -118,7 +118,11 @@ export async function loadMirrorReadme(
   const [repo, sha] = JSON.parse(key);
   const root = await loadFiles(JSON.stringify([repo, sha, ""]), signal);
   if (root.type !== "tree") return null;
-  const readme = root.entries.find((entry) => entry.name === "README.md" && entry.type === "blob");
+  // Prefer README.md, then the first Markdown README in Git's tree order, whatever its case.
+  const blobs = root.entries.filter((entry) => entry.type === "blob");
+  const readme =
+    blobs.find((entry) => entry.name === "README.md") ??
+    blobs.find((entry) => /^readme\.(?:md|markdown)$/i.test(entry.name));
   if (!readme) return null;
   const markdown = await (await blob(repo, readme.oid, signal)).text();
   return { markdown };

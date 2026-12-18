@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useAccount, usePublishComment } from "@bitsocial/bitsocial-react-hooks";
 import { MessageSquarePlus } from "lucide-react";
 import { isCid } from "./project.ts";
-import { publication, challengeUrl, frameAnswers } from "./publication.ts";
+import { publication, challengeUrl, challengeDecline, frameAnswers } from "./publication.ts";
 
 type QuestionsMap = Record<string, { challenge: string; type: string }>;
 function ExternalChallenge({
@@ -148,6 +148,10 @@ export default function Composer({
   const [question, setQuestion] = useState<QuestionsMap | null>(null);
   const pending = useRef(false);
   const questionSeen = useRef(false);
+  // Each submit is one attempt. Late rejections from an earlier attempt must not touch a newer one.
+  const attempt = useRef(0);
+  // External challenges receive the address of the account that started this attempt.
+  const [publisher, setPublisher] = useState("");
   const draft = publication(address, parent, patch?.title ?? title, patch?.content ?? text);
   const author = account?.author?.address;
   function finish() {
@@ -159,6 +163,11 @@ export default function Composer({
     if (!pending.current) return;
     finish();
     setMessage(error.message || "Could not send. Your draft is still here.");
+  }
+  function failAttempt(id: number) {
+    return (error: Error) => {
+      if (attempt.current === id) fail(error);
+    };
   }
   const publish = usePublishComment({
     ...draft,
@@ -175,11 +184,8 @@ export default function Composer({
       if (!pending.current) return;
       setQuestion(null);
       if (!result.challengeSuccess) {
-        const errors = Object.values(result.challengeErrors || {}).filter(Boolean);
-        if (result.reason || errors.length || !questionSeen.current)
-          fail(
-            new Error(result.reason || errors.join(" ") || "Community declined this publication."),
-          );
+        const declined = challengeDecline(result, questionSeen.current);
+        if (declined) fail(new Error(declined));
         else setMessage("Please try the next challenge.");
         return;
       }
@@ -206,13 +212,15 @@ export default function Composer({
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft || !author || pending.current || publish.state === "initializing") return;
+    const id = ++attempt.current;
     pending.current = true;
     questionSeen.current = false;
     abandon.current = publish.abandonPublish;
+    setPublisher(author);
     setBusy(true);
     setSuccess(null);
     setMessage("");
-    publish.publishComment().catch(fail);
+    publish.publishComment().catch(failAttempt(id));
   }
   async function stop() {
     if (!pending.current) return;
@@ -304,13 +312,17 @@ export default function Composer({
         )}
       </form>
       {busy &&
-        (question ? (
+        (question && author !== publisher ? (
+          <p role="alert">
+            The active account changed during this challenge. Cancel to keep your draft.
+          </p>
+        ) : question ? (
           <Questions
             questions={question}
-            author={author}
+            author={publisher}
             send={(answers) => {
               setQuestion(null);
-              publish.publishChallengeAnswers(answers).catch(fail);
+              publish.publishChallengeAnswers(answers).catch(failAttempt(attempt.current));
             }}
           />
         ) : (

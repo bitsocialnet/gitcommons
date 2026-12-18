@@ -78,7 +78,11 @@ async function start(repo: string) {
       },
     });
   } catch (e) {
-    update(repo, session, { status: e instanceof Error ? e.message : "Seeding failed." });
+    // A session that never opened its swarm is not seeding. Keep the saved
+    // pin preference and let the caller report the error and retry.
+    if (signal.aborted) return;
+    stop(repo);
+    throw e;
   }
 }
 const channel =
@@ -115,9 +119,10 @@ export async function resume() {
       }
       if (data.pin) {
         if ((await pinnedRepos()).includes(data.pin) && replicas.has(data.pin))
-          void start(data.pin);
+          void start(data.pin).catch(() => {});
         else stop(data.pin);
       }
     };
-  for (const repo of await pinnedRepos()) if (replicas.has(repo)) void start(repo);
+  for (const repo of await pinnedRepos())
+    if (replicas.has(repo)) void start(repo).catch(() => {});
 }

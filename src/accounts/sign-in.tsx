@@ -153,6 +153,8 @@ function SignInDialog({ mode }: { mode: SignInMode }) {
     <dialog
       ref={dialog}
       className="sign-in"
+      // getTurnstileToken renders a bot check inside this modal; outside it, the check is inert.
+      data-account-dialog=""
       aria-labelledby={id + "-title"}
       // Escape. Not onClose: closing on unmount (and React's development double effect) fires it too.
       onCancel={(event) => {
@@ -162,7 +164,7 @@ function SignInDialog({ mode }: { mode: SignInMode }) {
     >
       <div className="dialog-title">
         <h2 id={id + "-title"}>{title}</h2>
-        <button className="icon" aria-label="Close" onClick={closeSignIn}>
+        <button className="icon" aria-label="Close" disabled={busy} onClick={() => !busy && closeSignIn()}>
           <X size={20} />
         </button>
       </div>
@@ -210,7 +212,9 @@ function SignInDialog({ mode }: { mode: SignInMode }) {
               <label htmlFor={id + "-email"}>Email</label>
               <input
                 id={id + "-email"}
-                type="email"
+                // Not type="email": it rejects Unicode addresses that BSIP-26 accepts and normalizes.
+                type="text"
+                inputMode="email"
                 name="email"
                 autoComplete="email"
                 autoCapitalize="none"
@@ -340,7 +344,8 @@ export const accountsAvailable = () => Boolean(getForgeRpcUrl());
 export function AccountButton() {
   const account = useAccount();
   const menu = useRef<HTMLDetailsElement>(null);
-  if (!accountsAvailable()) return null;
+  // With accounts turned off, keep the menu for a session saved earlier so it can still log out.
+  if (!accountsAvailable() && !isSignedInAccount(account)) return null;
   if (!isSignedInAccount(account))
     return (
       <button className="open account-login" aria-label="Log in" onClick={() => openSignIn("login")}>

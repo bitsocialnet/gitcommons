@@ -37,7 +37,7 @@ corepack yarn install --immutable
 corepack yarn start
 ```
 
-The dev server runs at https://gitcommons.localhost via [Portless](https://github.com/vercel-labs/portless). On non-`master` branches, or when another process holds that route, it uses a branch-scoped `*.gitcommons.localhost` URL. To bypass Portless and use plain Vite, run `PORTLESS=0 corepack yarn start`.
+The dev server runs via [Portless](https://github.com/vercel-labs/portless). Open the URL it prints. On `main` or `master` that is https://gitcommons.localhost while the route is free. Other branches, or a busy route, get a different `.localhost` hostname, which is a separate origin. To bypass Portless and use plain Vite, run `PORTLESS=0 corepack yarn start`.
 
 The default app needs no Git server, GitHub API, repository registry or prebuilt mirror. Each browser origin has its own IndexedDB library. The app works on HTTPS or localhost.
 
@@ -110,7 +110,7 @@ On projects with a linked community, **Submit to …** opens a public Bitsocial 
 
 ### Run offline
 
-The static React app uses Vite, strict TypeScript and React Strict Mode. Production builds cache the application and Git worker on HTTPS or localhost. **Advanced settings → P2P stats** separates direct WebRTC Git transfers from Bitsocial browser libp2p connections. Saved Git data is independent of the service worker cache. Browser storage can still be evicted.
+The static React app uses Vite, strict TypeScript and React Strict Mode. Production builds cache the application and Git worker on HTTPS or localhost. **Advanced settings → P2P stats** separates direct WebRTC Git transfers from Bitsocial browser libp2p connections. Saved Git data is independent of the service worker cache. The worker loads the page itself from the network first and falls back to its cached copy offline, so a new deployment or a rollback takes effect on the next visit. Browser storage can still be evicted.
 
 **Download app** provides the app ZIP with instructions in `START.txt`. Browser repositories, drafts and accounts are excluded. Use a Git bundle for a portable repository copy.
 

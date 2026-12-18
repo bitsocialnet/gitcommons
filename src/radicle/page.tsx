@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import {
@@ -23,9 +23,14 @@ import { Notice, useResource } from "../resource.tsx";
 import { Diff } from "../collaboration.tsx";
 import { isRepo, mirrors, replicas } from "../project.ts";
 import { importBundle } from "../git/import.ts";
+import { followHeadingLink } from "../readme.tsx";
 import {
+  RadicleError,
   SEEDS,
   authorName,
+  isRid,
+  isSeedHost,
+  isSha,
   parseRadicleInput,
   radicle,
   shortDid,
@@ -37,15 +42,15 @@ import {
   type RadRevision,
 } from "./api.ts";
 import { fetchRadicleBranch } from "./clone.ts";
-import { radHref, radPathHref, type RadRoute, type RadTab } from "./route.ts";
+import { radHref, radPathHref, resolveRepoPath, type RadRoute, type RadTab } from "./route.ts";
 
 type RepoRoute = Extract<RadRoute, { kind: "repo" }>;
 const day = (seconds: number) =>
   new Date(seconds * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 const explorerUrl = (seed: string, rid: string) => `https://radicle.network/nodes/${seed}/${rid}`;
 
-/** Markdown from a seed, sanitized. Relative links resolve against the repository at `sha`. */
-function Markdown({ text, seed, rid, sha }: { text: string; seed: string; rid: string; sha?: string }) {
+/** Markdown from a seed, sanitized. Relative links resolve from `path` in the repository at `sha`. */
+function Markdown({ text, seed, rid, sha, path = "" }: { text: string; seed: string; rid: string; sha?: string; path?: string }) {
   const html = useMemo(() => {
     const fragment = DOMPurify.sanitize(marked.parse(text, { async: false }) as string, {
       RETURN_DOM_FRAGMENT: true,
@@ -57,6 +62,7 @@ function Markdown({ text, seed, rid, sha }: { text: string; seed: string; rid: s
       const attr = image ? "src" : "href";
       const ref = el.getAttribute(attr) ?? "";
       try {
+        // In-page heading links stay as written; followHeadingLink keeps them off the router.
         if (ref.startsWith("#")) continue;
         const absolute = /^[a-z][a-z0-9+.-]*:/i.test(ref);
         if (absolute) {
@@ -66,8 +72,8 @@ function Markdown({ text, seed, rid, sha }: { text: string; seed: string; rid: s
           continue;
         }
         if (!sha) throw new Error();
-        const path = new URL(ref, "https://repo.invalid/").pathname.slice(1);
-        el.setAttribute(attr, image ? radicle.rawUrl(seed, rid, sha, decodeURIComponent(path)) : radPathHref(seed, rid, decodeURIComponent(path)));
+        const target = resolveRepoPath(ref, path);
+        el.setAttribute(attr, image ? radicle.rawUrl(seed, rid, sha, target) : radPathHref(seed, rid, target));
       } catch {
         el.removeAttribute(attr);
       }
@@ -76,8 +82,8 @@ function Markdown({ text, seed, rid, sha }: { text: string; seed: string; rid: s
     const div = document.createElement("div");
     div.append(fragment);
     return div.innerHTML;
-  }, [text, seed, rid, sha]);
-  return <div className="readme rad-markdown" dangerouslySetInnerHTML={{ __html: html }} />;
+  }, [text, seed, rid, sha, path]);
+  return <div className="readme rad-markdown" onClick={followHeadingLink} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 function Author({ author }: { author?: RadAuthor }) {
@@ -210,7 +216,16 @@ export function RadicleExplore({ seed }: { seed: string }) {
           )}
         </>
       ) : (
-        <p className="notice">{submitted ? "No repositories match on " + seed + "." : "This seed lists no repositories."}</p>
+        <>
+          <p className="notice">
+            {submitted ? "No repositories match on " + seed + "." : page ? "No more repositories." : "This seed lists no repositories."}
+          </p>
+          {!submitted && page > 0 && (
+            <nav className="code-pages" aria-label="Repository pages">
+              <button className="subtle" onClick={() => setPage(page - 1)}>Newer</button>
+            </nav>
+          )}
+        </>
       )}
     </main>
   );
@@ -225,7 +240,8 @@ function RadFiles({ route, repo }: { route: RepoRoute; repo: RadRepo }) {
       try {
         return { tree: await radicle.tree(seed, rid, head, p, signal) };
       } catch (error) {
-        if (!p) throw error;
+        // Only an HTTP answer can mean the path is a file. Rate limits, network errors and aborts stand.
+        if (!p || !(error instanceof RadicleError) || error.status === 0 || error.status === 429) throw error;
         return { blob: await radicle.blob(seed, rid, head, p, signal) };
       }
     },
@@ -286,7 +302,7 @@ function RadFiles({ route, repo }: { route: RepoRoute; repo: RadRepo }) {
             </a>
           </div>
           {/\.(md|markdown)$/i.test(path) ? (
-            <Markdown text={result.data.blob.content} seed={seed} rid={rid} sha={head} />
+            <Markdown text={result.data.blob.content} seed={seed} rid={rid} sha={head} path={path} />
           ) : (
             <pre className="blob-source" tabIndex={0} aria-label="File content">
               <code>{result.data.blob.content}</code>
@@ -299,7 +315,7 @@ function RadFiles({ route, repo }: { route: RepoRoute; repo: RadRepo }) {
           <h2>
             <FileText size={17} /> {readme.data.name}
           </h2>
-          <Markdown text={readme.data.content} seed={seed} rid={rid} sha={head} />
+          <Markdown text={readme.data.content} seed={seed} rid={rid} sha={head} path={readme.data.path} />
         </section>
       )}
     </>
@@ -405,7 +421,17 @@ function RadList({ route, repo }: { route: RepoRoute; repo: RadRepo }) {
           </nav>
         </>
       ) : (
-        <p className="notice">No {status} {route.tab}.</p>
+        <>
+          <p className="notice">
+            No {page ? "more " : ""}
+            {status} {route.tab}.
+          </p>
+          {page > 0 && (
+            <nav aria-label="Pages" className="code-pages">
+              <button className="subtle" onClick={() => setPage(page - 1)}>Newer</button>
+            </nav>
+          )}
+        </>
       )}
     </>
   );
@@ -475,8 +501,11 @@ function RadRecord({ route }: { route: RepoRoute }) {
   const { seed, rid, id, tab } = route;
   const issues = tab === "issues";
   const load = useCallback(
-    (key: string, signal: AbortSignal): Promise<RadIssue | RadPatch> =>
-      issues ? radicle.issue(seed, rid, key, signal) : radicle.patch(seed, rid, key, signal),
+    async (key: string, signal: AbortSignal): Promise<RadIssue | RadPatch> => {
+      const record = await (issues ? radicle.issue(seed, rid, key, signal) : radicle.patch(seed, rid, key, signal));
+      if (record.id !== key) throw new RadicleError(0, seed + " answered with a different record. Try another seed.");
+      return record;
+    },
     [seed, rid, issues],
   );
   const result = useResource(load, id!);
@@ -508,7 +537,7 @@ function RadRecord({ route }: { route: RepoRoute }) {
                 </div>
               ))
             : <PatchView seed={seed} rid={rid} patch={record} />}
-          <ContributeNote rid={rid} tab={tab} id={record.id} />
+          <ContributeNote rid={rid} tab={tab} id={id} />
         </article>
       )}
     </>
@@ -516,6 +545,8 @@ function RadRecord({ route }: { route: RepoRoute }) {
 }
 
 function ContributeNote({ rid, tab, id }: { rid: string; tab: RadTab; id?: string }) {
+  // The command goes into a shell, so build it only from identifiers the route validated.
+  if (!isRid(rid) || (id !== undefined && !isSha(id))) return null;
   const command =
     tab === "issues"
       ? id
@@ -535,27 +566,45 @@ function ContributeNote({ rid, tab, id }: { rid: string; tab: RadTab; id?: strin
   );
 }
 
-function CopyToGitCommons({ seed, repo }: { seed: string; repo: RadRepo }) {
+function CopyToGitCommons({ seed, rid, repo }: { seed: string; rid: string; repo: RadRepo }) {
   const suggested = ("radicle/" + repo.name.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "")).slice(0, 100);
   const [name, setName] = useState(suggested);
   const [state, setState] = useState<{ busy?: string; error?: string }>({});
   const target = name.trim().toLowerCase();
   const existing = replicas.has(target);
+  const active = useRef<AbortController | undefined>(undefined);
+  // Leaving the repository or switching seeds unmounts the form: stop its copy and its redirect.
+  useEffect(() => () => active.current?.abort(), []);
   async function copy(event: React.FormEvent) {
     event.preventDefault();
     if (!isRepo(target) || mirrors.includes(target)) return setState({ error: "Choose an owner/name for the copy." });
     if (existing) return setState({ error: "You already have a repository with this name. Choose another." });
     const controller = new AbortController();
+    active.current = controller;
+    const { signal } = controller;
+    const update = (next: { busy?: string; error?: string }) => {
+      if (!signal.aborted) setState(next);
+    };
     try {
-      setState({ busy: "Downloading from " + seed + "…" });
-      const { bundle } = await fetchRadicleBranch(seed, repo.rid, repo.defaultBranch, repo.head, {
-        signal: controller.signal,
-        onBytes: (bytes) => setState({ busy: "Downloading · " + (bytes / 1048576).toFixed(1) + " MiB" }),
+      update({ busy: "Downloading from " + seed + "…" });
+      const { bundle } = await fetchRadicleBranch(seed, rid, repo.defaultBranch, repo.head, {
+        signal,
+        onBytes: (bytes) => update({ busy: "Downloading · " + (bytes / 1048576).toFixed(1) + " MiB" }),
       });
-      await importBundle(target, bundle, (n) => setState({ busy: "Verifying every object · " + Math.round(n * 100) + "%" }), controller.signal);
-      location.hash = "#/" + target + "/files";
+      // Create only: a copy saved under this name during the download is never overwritten.
+      await importBundle(
+        target,
+        bundle,
+        (n) => update({ busy: "Verifying every object · " + Math.round(n * 100) + "%" }),
+        signal,
+        undefined,
+        undefined,
+        undefined,
+        true,
+      );
+      if (!signal.aborted) location.hash = "#/" + target + "/files";
     } catch (error) {
-      setState({ error: error instanceof Error ? error.message : String(error) });
+      update({ error: error instanceof Error ? error.message : String(error) });
     }
   }
   return (
@@ -575,8 +624,9 @@ function CopyToGitCommons({ seed, repo }: { seed: string; repo: RadRepo }) {
         </button>
       </div>
       <small>
-        Full history of <code>{repo.defaultBranch}</code>, verified in your browser and kept on this
-        device. You can then share it with peers or edit it.
+        Full history of <code>{repo.defaultBranch}</code>, kept on this device. Your browser checks every
+        Git object but trusts {seed} for which history is canonical, then signs the copy with a new key
+        on this device. You can share it with peers or edit it.
       </small>
       {state.busy && <small role="status">{state.busy}</small>}
       {state.error && <p role="alert">{state.error}</p>}
@@ -584,18 +634,24 @@ function CopyToGitCommons({ seed, repo }: { seed: string; repo: RadRepo }) {
   );
 }
 
-function RadSidebar({ seed, repo }: { seed: string; repo: RadRepo }) {
+function RadSidebar({ seed, rid, repo }: { seed: string; rid: string; repo: RadRepo }) {
+  // Clone commands go into a shell, so build them only from the validated route seed and RID.
+  const commands = isSeedHost(seed) && isRid(rid);
   return (
     <aside>
       <section className="clone">
         <h2>
           <GitBranch size={18} /> Get the code
         </h2>
-        <CopyToGitCommons seed={seed} repo={repo} />
-        <p>With Radicle installed</p>
-        <CopyCommand command={"rad clone " + repo.rid} label="Copy rad clone command" />
-        <p>With Git only</p>
-        <CopyCommand command={`git clone https://${seed}/${repo.rid.slice(4)}.git`} label="Copy git clone command" />
+        <CopyToGitCommons seed={seed} rid={rid} repo={repo} />
+        {commands && (
+          <>
+            <p>With Radicle installed</p>
+            <CopyCommand command={"rad clone " + rid} label="Copy rad clone command" />
+            <p>With Git only</p>
+            <CopyCommand command={`git clone https://${seed}/${rid.slice(4)}.git`} label="Copy git clone command" />
+          </>
+        )}
       </section>
       <section>
         <h2>
@@ -619,9 +675,9 @@ function RadSidebar({ seed, repo }: { seed: string; repo: RadRepo }) {
         <p>
           {repo.seeding ? repo.seeding + " nodes seed this repository. " : ""}Read from <strong>{seed}</strong>.
         </p>
-        <SeedPicker seed={seed} rid={repo.rid} />
+        <SeedPicker seed={seed} rid={rid} />
         <p>
-          <a href={explorerUrl(seed, repo.rid)} target="_blank" rel="noreferrer">
+          <a href={explorerUrl(seed, rid)} target="_blank" rel="noreferrer">
             Open on radicle.network <ArrowUpRight size={13} />
           </a>
         </p>
@@ -633,7 +689,14 @@ function RadSidebar({ seed, repo }: { seed: string; repo: RadRepo }) {
 export function RadicleRepo({ route }: { route: RepoRoute }) {
   const { seed, rid, tab } = route;
   const info = useResource(
-    useCallback((key: string, signal: AbortSignal) => radicle.repo(seed, key, signal), [seed]),
+    useCallback(
+      async (key: string, signal: AbortSignal) => {
+        const repo = await radicle.repo(seed, key, signal);
+        if (repo.rid !== key) throw new RadicleError(0, seed + " answered with a different repository. Try another seed.");
+        return repo;
+      },
+      [seed],
+    ),
     rid,
   );
   const repo = info.data;
@@ -711,7 +774,7 @@ export function RadicleRepo({ route }: { route: RepoRoute }) {
             </>
           )}
         </div>
-        <RadSidebar seed={seed} repo={repo} />
+        <RadSidebar seed={seed} rid={rid} repo={repo} />
       </div>
     </main>
   );

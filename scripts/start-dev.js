@@ -8,10 +8,13 @@ import {
   forwardChildExit,
   getLocalServerCommand,
   getPortlessAppName,
+  isWindows,
   openInBrowser,
   portlessBin,
   portlessEnv,
   resolvePort,
+  viteBin,
+  viteEntry,
   waitForUrlReady,
 } from "./local-server-utils.js";
 
@@ -54,7 +57,9 @@ if (command === portlessBin) {
   }
 }
 
-const child = spawn(command, args, {
+const [spawnCommand, spawnArgs] =
+  isWindows && command === viteBin ? [process.execPath, [viteEntry, ...args]] : [command, args];
+const child = spawn(spawnCommand, spawnArgs, {
   stdio: "inherit",
   env: command === portlessBin ? portlessEnv : process.env,
 });

@@ -10,6 +10,12 @@ export const radHref = (seed: string, rid?: string, tab?: RadTab, rest = "") =>
 export const radPathHref = (seed: string, rid: string, path: string) =>
   radHref(seed, rid, "files", path.split("/").filter(Boolean).map(encodeURIComponent).join("/"));
 
+/** Resolves a relative Markdown link or image in `file` to a repository path. "/x" starts at the root. */
+export function resolveRepoPath(ref: string, file = "") {
+  const base = "https://repo.invalid/" + file.split("/").filter(Boolean).map(encodeURIComponent).join("/");
+  return decodeURIComponent(new URL(ref, base).pathname.slice(1));
+}
+
 /** #/rad, #/rad/<seed>, #/rad/<seed>/<rid>[/files/<path>|/history|/issues[/<id>]|/patches[/<id>]] */
 export function parseRadRoute(hash: string): RadRoute | null {
   if (hash !== "#/rad" && !hash.startsWith("#/rad/")) return null;

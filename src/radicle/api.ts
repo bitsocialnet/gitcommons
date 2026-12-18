@@ -18,13 +18,18 @@ export const isSeedHost = (value: string) =>
   /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}(?::\d{1,5})?$/i.test(value) &&
   !/^(?:localhost|.*\.local)(?::|$)/i.test(value);
 
-/** Accepts a RID, a radicle.network or app.radicle.xyz link, or a seed's repository link. */
+/** Accepts a RID, a radicle.network or app.radicle.xyz link, a seed's repository link, or a seed's Git URL. */
 export function parseRadicleInput(input: string): { rid: string; seed?: string } | undefined {
   const value = input.trim();
   if (isRid(value)) return { rid: value };
   if (/^z[1-9A-HJ-NP-Za-km-z]{20,60}$/.test(value)) return { rid: "rad:" + value };
   try {
     const url = new URL(value);
+    const git = url.pathname.match(/^\/(z[1-9A-HJ-NP-Za-km-z]{20,60})\.git\/?$/)?.[1];
+    if (git)
+      return url.protocol === "https:" && !url.username && !url.password && isSeedHost(url.host)
+        ? { rid: "rad:" + git, seed: url.host }
+        : undefined;
     const rid = decodeURIComponent(url.pathname + url.hash).match(/rad:z[1-9A-HJ-NP-Za-km-z]{20,60}/)?.[0];
     if (!rid) return undefined;
     const seed = decodeURIComponent(url.pathname + url.hash).match(/\/nodes\/([^/]+)\//)?.[1];

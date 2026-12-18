@@ -133,6 +133,14 @@ export const signWithAccountKey = async (privateKeyBase64: string, message: stri
 };
 
 const FORGE_CONNECT_TIMEOUT_MS = 20_000;
+const FORGE_TEARDOWN_TIMEOUT_MS = 3_000;
+
+/** pkc-js waits for every unsubscribe answer, which a stalled host may never send. */
+export const destroyForgeClient = (pkc: { destroy: () => Promise<unknown> }) =>
+  Promise.race([
+    pkc.destroy().catch(() => {}),
+    new Promise<void>((resolve) => setTimeout(resolve, FORGE_TEARDOWN_TIMEOUT_MS)),
+  ]);
 
 /** A pkc-js client that talks only to the host; the account's own client is untouched. */
 export const connectToForge = async (forgeRpcUrl: string, authKey: string) => {
@@ -160,7 +168,7 @@ export const connectToForge = async (forgeRpcUrl: string, authKey: string) => {
     pkc.on("error", () => {});
     return pkc;
   } catch (error) {
-    await pkc.destroy().catch(() => {});
+    await destroyForgeClient(pkc);
     throw error;
   }
 };

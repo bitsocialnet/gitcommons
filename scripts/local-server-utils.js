@@ -12,6 +12,8 @@ export const binDir = join(process.cwd(), "node_modules", ".bin");
 export const executableSuffix = isWindows ? ".cmd" : "";
 export const portlessBin = join(binDir, `portless${executableSuffix}`);
 export const viteBin = join(binDir, `vite${executableSuffix}`);
+// Node cannot spawn the Windows vite.cmd shim without a shell, so run Vite's own entry with Node.
+export const viteEntry = join(process.cwd(), "node_modules", "vite", "bin", "vite.js");
 export const fallbackHost = "127.0.0.1";
 export const fallbackUrlHost = "localhost";
 export const portlessProxyPort = process.env.PORTLESS_PORT || "443";
@@ -176,7 +178,13 @@ export function openInBrowser(url) {
         ? { cmd: "cmd", args: ["/c", "start", '""', url] }
         : { cmd: "xdg-open", args: [url] };
 
-  spawn(opener.cmd, opener.args, { stdio: "ignore", detached: true }).unref();
+  const child = spawn(opener.cmd, opener.args, { stdio: "ignore", detached: true });
+
+  // A missing opener (for example no xdg-open) must not stop the dev server.
+  child.on("error", (error) => {
+    console.warn(`Could not open ${url} in a browser: ${error.message}`);
+  });
+  child.unref();
 }
 
 // A signal sent only to the launcher (an agent stopping the PID it recorded) would otherwise leave

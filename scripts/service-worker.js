@@ -45,6 +45,17 @@ self.addEventListener("fetch", (event) => {
   if (!shell.has(url.href) && !mirror) return;
   event.respondWith(
     (async () => {
+      // Load the page itself from the network first, so a new deployment, rollback or
+      // configuration change reaches installed browsers on the next visit. The cached
+      // entry point, which matches the cached assets, remains the offline fallback.
+      if (request.mode === "navigate") {
+        try {
+          const response = await fetch(request);
+          if (response.ok) return response;
+        } catch {
+          /* Offline or unreachable: use the installed copy. */
+        }
+      }
       const cache = await caches.open(version);
       const hit = await cache.match(url.href);
       if (hit) return hit;

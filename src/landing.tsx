@@ -295,10 +295,11 @@ export function Guarantees() {
   );
 }
 
+// One element, so the mobile comparison grid keeps the badge and its text beside the label.
 const Soon = ({ children, label = "Planned" }: { children: ReactNode; label?: string }) => (
-  <>
+  <span>
     <span className="soon">{label}</span> {children}
-  </>
+  </span>
 );
 const rows: [string, ReactNode, ReactNode, ReactNode][] = [
   [

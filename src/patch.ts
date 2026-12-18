@@ -29,7 +29,22 @@ export function editable(
     !(file.text.includes("\r") && /(?<!\r)\n/.test(file.text))
   );
 }
+// The editor and the review link decoder share one title rule.
+export function validTitle(title: unknown): title is string {
+  return (
+    typeof title === "string" &&
+    Boolean(title.trim()) &&
+    title.length <= 100 &&
+    !/[\x00-\x1f]/.test(title)
+  );
+}
+// Split a unified diff into display lines, keeping trailing blank context lines.
+export function diffLines(diff: string) {
+  return diff.replace(/\n$/, "").split("\n");
+}
 export function change(base: Base, before: string, after: string, title: string): Edit {
+  if (!validTitle(title.trim()))
+    throw new Error("Use a patch title of up to 100 characters without tabs or line breaks.");
   let start = 0,
     end = before.length,
     tail = after.length;
@@ -66,10 +81,7 @@ export function readEdit(repo: string, token: string): Edit {
         edit.repo === repo &&
         [edit.sha, edit.oid].every((v) => typeof v === "string" && /^[0-9a-f]{40}$/.test(v)) &&
         validPath(edit.path) &&
-        typeof edit.title === "string" &&
-        edit.title.trim() &&
-        edit.title.length <= 100 &&
-        !/[\x00-\x1f]/.test(edit.title) &&
+        validTitle(edit.title) &&
         typeof edit.insert === "string" &&
         Number.isSafeInteger(edit.start) &&
         Number.isSafeInteger(edit.end) &&

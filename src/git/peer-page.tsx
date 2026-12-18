@@ -206,7 +206,7 @@ function TransferPage({ invite, sender }: { invite: Invite; sender: boolean }) {
   const [code, setCode] = useState("");
   const [reply, setReply] = useState("");
   const [answer, setAnswer] = useState("");
-  const [stats, setStats] = useState({ bytes: 0, peers: 0 });
+  const [stats, setStats] = useState({ bytes: 0, peers: 0, current: 0 });
   const [running, setRunning] = useState(false);
   const [saved, setSaved] = useState(false);
   const active = useRef<AbortController | null>(null);
@@ -251,7 +251,7 @@ function TransferPage({ invite, sender }: { invite: Invite; sender: boolean }) {
     setAnswer("");
     setStatus("");
     setRunning(false);
-    setStats({ bytes: 0, peers: 0 });
+    setStats({ bytes: 0, peers: 0, current: 0 });
   }
   async function start(direct: boolean) {
     stop();
@@ -283,10 +283,17 @@ function TransferPage({ invite, sender }: { invite: Invite; sender: boolean }) {
           setReuse(origin.size - wireBytes);
           setSaved(true);
           setRunning(false);
+          setError("");
           setStatus("Verified and saved on this device.");
         }
       } catch (e) {
-        fail(message(e));
+        // Direct pairing has one peer. Discovery can still try the next one.
+        if (direct) return fail(message(e));
+        if (!signal.aborted) {
+          setError(message(e));
+          setStatus("Looking for another seeder…");
+        }
+        throw e;
       }
     }
     try {
@@ -323,14 +330,14 @@ function TransferPage({ invite, sender }: { invite: Invite; sender: boolean }) {
         status: (s) => {
           if (!signal.aborted) setStatus(s);
         },
-        progress: (bytes, peers) => {
+        progress: (bytes, peers, current) => {
           if (!signal.aborted) {
             gitTraffic.peers += peers - connections;
             connections = peers;
             gitTraffic[sender ? "served" : "received"] += bytes - previous;
             previous = bytes;
-            setStats({ bytes, peers });
-            if (!sender && bytes) setStatus("Receiving Git data…");
+            setStats((s) => ({ bytes, peers, current: current ?? s.current }));
+            if (!sender && current) setStatus("Receiving Git data…");
           }
         },
       };
@@ -527,7 +534,7 @@ function TransferPage({ invite, sender }: { invite: Invite; sender: boolean }) {
                   </button>
                 </div>
               )}
-              {!sender && <progress value={stats.bytes} max={limit || 1} />}
+              {!sender && <progress value={stats.current} max={limit || 1} />}
               <small>
                 {stats.peers} connected · {size(stats.bytes)} {sender ? "served" : "received"}
               </small>

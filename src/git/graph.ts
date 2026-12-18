@@ -104,14 +104,21 @@ export function inspectBundle(bytes: Uint8Array, progress?: (fraction: number) =
     trees.set(oid, list);
     return list;
   }
-  function visit(oid: string, depth: number) {
-    if (seen.has(oid)) return;
-    check(depth <= 128, "Git tree nesting limit exceeded.");
+  // A shared subtree can be reached at several depths. Walk it once, but check
+  // its height against every path that reaches it.
+  const heights = new Map<string, number>();
+  function visit(oid: string, depth: number): number {
+    const known = heights.get(oid);
+    check(depth + (known ?? 0) <= 128, "Git tree nesting limit exceeded.");
+    if (known !== undefined) return known;
     seen.add(oid);
+    let height = 0;
     for (const e of tree(oid)) {
-      if (e.type === "tree") visit(e.oid, depth + 1);
+      if (e.type === "tree") height = Math.max(height, visit(e.oid, depth + 1) + 1);
       if (e.type === "blob") seen.add(e.oid);
     }
+    heights.set(oid, height);
+    return height;
   }
   for (const root of roots.values()) visit(root, 0);
   check(seen.size === index.size, "The bundle contains objects outside its advertised branch.");

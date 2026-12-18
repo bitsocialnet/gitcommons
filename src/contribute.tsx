@@ -38,7 +38,8 @@ function LocalCommit({ edit }: { edit: Edit }) {
       const repo = fork ? name.trim().toLowerCase() : edit.repo;
       if (fork && replicas.has(repo)) throw new Error("Choose a new name for the fork.");
       const bundle = await commitEdit(await getReplica(edit.repo), edit, author);
-      const project = await importBundle(repo, bundle, setProgress, ctrl.signal);
+      // A fork must not overwrite a copy saved under its name while this commit was being built.
+      const project = await importBundle(repo, bundle, setProgress, ctrl.signal, undefined, undefined, undefined, fork);
       location.hash = mirrorHref(repo, "files", project.head.sha, edit.path);
     } catch (e) {
       setProgress(undefined);
@@ -233,6 +234,8 @@ export function EditableFile({
   const [storageError, setStorageError] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Discarding a draft invalidates any preview still being generated from it.
+  const request = useRef(0);
   const original = before.replaceAll("\r\n", "\n");
   const { title, body } = draft ?? {
     title: ("Update " + base.path.split("/").at(-1)).slice(0, 100),
@@ -250,6 +253,7 @@ export function EditableFile({
     }
   }
   async function propose() {
+    const id = ++request.current;
     setBusy(true);
     try {
       const edit = change(
@@ -258,11 +262,13 @@ export function EditableFile({
         before.includes("\r\n") ? body.replaceAll("\n", "\r\n") : body,
         title,
       );
-      setPreview({ edit, diff: await createPatch(before, edit) });
+      const proposal = { edit, diff: await createPatch(before, edit) };
+      if (id === request.current) setPreview(proposal);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not create this patch.");
+      if (id === request.current)
+        setError(e instanceof Error ? e.message : "Could not create this patch.");
     } finally {
-      setBusy(false);
+      if (id === request.current) setBusy(false);
     }
   }
   if (!editing)
@@ -335,6 +341,9 @@ export function EditableFile({
           <button
             onClick={() => {
               if (confirm("Discard the saved changes to " + base.path + "?")) {
+                request.current++;
+                setBusy(false);
+                setPreview(undefined);
                 update();
                 setEditing(false);
               }

@@ -1,15 +1,17 @@
-import test, { afterEach } from "node:test";
+import test, { afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import {
   accountClient,
   decryptAccountKey,
   deriveAccountSecrets,
   discoverAccountService,
+  getForgeAccountErrorCode,
   logOutOnForge,
   normalizeEmail,
   normalizePassword,
 } from "../src/accounts/bsip26.ts";
 import {
+  destroyForgeClient,
   getForgeRpcUrl,
   isAccountProfile,
   isSignedInAccount,
@@ -127,4 +129,25 @@ test("resumes only a profile owned by the account key", () => {
   assert.equal(isAccountProfile({ ...profile, anchor: { publicKey: "other" } }, address), false);
   assert.equal(isAccountProfile({ ...profile, roles: { ...profile.roles, other: { role: "owner" } } }, address), false);
   assert.equal(isAccountProfile({ ...profile, suggested: {} }, address), false);
+});
+
+test("gives up on a Forge client teardown that never finishes", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    let settled = false;
+    const teardown = destroyForgeClient({ destroy: () => new Promise(() => {}) }).then(() => (settled = true));
+    await Promise.resolve();
+    assert.equal(settled, false);
+    mock.timers.tick(3_000);
+    await teardown;
+    assert.equal(settled, true);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("reports a failed bot check as antispam_failed, not as an unreachable service", () => {
+  const failed = Object.assign(new Error("Turnstile token expired"), { code: "antispam_failed" });
+  assert.equal(getForgeAccountErrorCode(failed), "antispam_failed");
+  assert.equal(getForgeAccountErrorCode(new Error("Turnstile token expired")), "request_failed");
 });

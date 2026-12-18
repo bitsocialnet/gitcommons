@@ -17,6 +17,7 @@ import {
 } from "./bsip26.ts";
 import {
   connectToForge,
+  destroyForgeClient,
   ensureHostedProfile,
   findHostedProfile,
   getForgeRpcUrl,
@@ -102,12 +103,28 @@ const saveSession = (account: StoredAccount, { service, email, authKey }: Sessio
         signedIn: { service, email, signedInAt: Date.now() },
       },
     } as SetAccountInput);
+    // One account per service and email. Reaching this point after a key conflict means the user
+    // accepted the replacement, so the older account keeps its key and history but not the binding.
+    for (const other of Object.values(getAccounts())) {
+      if (other.id === account.id) continue;
+      const hosting = readForgeHosting(other);
+      if (!hosting.bindings?.some((binding) => binding.host === service.host && binding.email === email)) continue;
+      await setAccount({
+        ...other,
+        forgeHosting: {
+          ...hosting,
+          bindings: hosting.bindings.filter((binding) => !(binding.host === service.host && binding.email === email)),
+        },
+      } as SetAccountInput);
+    }
   });
 
 /** Creates or resumes the profile on the account host and records it on the account. */
 export const createProfile = async (accountId: string) => {
+  if (!getForgeRpcUrl()) throw new Error("Bitsocial accounts are turned off in this build.");
   const account = getAccounts()[accountId];
   const { signedIn, authKeys } = readForgeHosting(account);
+  if (signedIn && !signedIn.service.node) throw new Error("This account service does not host profiles.");
   const node = signedIn?.service.node;
   const authKey = node && authKeys[node];
   if (!account?.signer?.privateKey || !node || !authKey) throw new Error("Log in to create a profile.");
@@ -119,13 +136,15 @@ export const createProfile = async (accountId: string) => {
       { address: account.signer.address, privateKey: account.signer.privateKey },
       title || undefined,
     );
-    await updateForgeHosting(accountId, (hosting) =>
-      hosting.authKeys[node] === authKey
-        ? { ...hosting, profile: { forgeRpcUrl: node, address: account.signer.address, createdAt: Date.now() } }
-        : hosting,
-    );
+    await updateForgeHosting(accountId, (hosting) => {
+      // Logged out or switched hosts while the profile was being created. The host runs it, and the
+      // next log-in finds it again (restoreProfile).
+      if (hosting.authKeys[node] !== authKey)
+        throw new Error("you logged out before it was saved. Log in again to load it");
+      return { ...hosting, profile: { forgeRpcUrl: node, address: account.signer.address, createdAt: Date.now() } };
+    });
   } finally {
-    await pkc.destroy().catch(() => {});
+    await destroyForgeClient(pkc);
   }
 };
 
@@ -149,7 +168,7 @@ const restoreProfile = async (accountId: string, { service, authKey }: Session, 
       } as SetAccountInput);
     });
   } finally {
-    await pkc.destroy().catch(() => {});
+    await destroyForgeClient(pkc);
   }
 };
 
@@ -184,8 +203,11 @@ export const signUp = ({ email: input, password, host, displayName }: Login & { 
     try {
       if (service.antispam && service.antispam.type !== "turnstile")
         throw Object.assign(new Error("unsupported_antispam"), { code: "unsupported_antispam" });
+      // A bot check that fails, expires or times out here is not an unreachable service.
       const turnstileToken = service.antispam
-        ? await getTurnstileToken(service.antispam.sitekey, "signup")
+        ? await getTurnstileToken(service.antispam.sitekey, "signup").catch((error: unknown) => {
+            throw Object.assign(toError(error), { code: "antispam_failed" });
+          })
         : undefined;
       assertActive(account);
       return await complete(await signUpOnForge({ ...request, turnstileToken }));
@@ -301,6 +323,7 @@ export const logOut = () =>
     if (!previousGuest) await updateForgeHosting(guest.id, (hosting) => ({ ...hosting, browsingGuest: true }));
     assertActive(account);
     const tokenKey = signedIn.service.node ?? signedIn.service.api;
+    const token = authKeys[tokenKey];
     await updateForgeHosting(account.id, ({ signedIn: _signedIn, ...hosting }) => {
       const remaining = { ...hosting.authKeys };
       delete remaining[tokenKey];
@@ -308,9 +331,16 @@ export const logOut = () =>
     });
     try {
       if (getActiveAccount()?.id === account.id) await setActiveAccount(guest.name);
-    } finally {
-      if (authKeys[tokenKey]) await logOutOnForge(signedIn.service, authKeys[tokenKey]).catch(() => {});
+    } catch (error) {
+      // Still signing as this account: put the session back so Log out stays available to retry.
+      await updateForgeHosting(account.id, (hosting) => ({
+        ...hosting,
+        signedIn,
+        authKeys: token ? { ...hosting.authKeys, [tokenKey]: token } : hosting.authKeys,
+      })).catch(() => {});
+      throw error;
     }
+    if (token) await logOutOnForge(signedIn.service, token).catch(() => {});
   });
 
 export const downloadAccountKey = async (accountId?: string) => {

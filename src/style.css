@@ -87,7 +87,7 @@ footer {
   align-items: center;
   justify-content: space-between;
 }
-.mast img {
+.mast .brand img {
   display: block;
   width: 163px;
 }
@@ -561,7 +561,7 @@ dialog h3 {
   .mast > div {
     height: 60px;
   }
-  .mast img {
+  .mast .brand img {
     width: 137px;
   }
   .workspace {
