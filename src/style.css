@@ -2362,3 +2362,210 @@ textarea {
     transition: none;
   }
 }
+
+/* Bitsocial account: header control, sign-in dialog and profile page */
+.account-menu {
+  position: relative;
+}
+.account-menu summary {
+  list-style: none;
+  cursor: pointer;
+  max-width: 220px;
+}
+.account-menu summary::-webkit-details-marker {
+  display: none;
+}
+.account-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--green);
+  color: var(--paper);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+.avatar.large {
+  width: 60px;
+  height: 60px;
+  font-size: 1.6rem;
+}
+.account-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 20;
+  display: grid;
+  min-width: 240px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: 0 14px 40px #162c2424;
+}
+.account-pop p {
+  display: grid;
+  margin: 0 0 6px;
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.account-pop small {
+  color: var(--muted);
+}
+.account-pop a,
+.account-pop button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+}
+.account-pop a:hover,
+.account-pop button:hover {
+  background: var(--wash);
+  text-decoration: none;
+}
+dialog.sign-in {
+  width: min(460px, calc(100% - 32px));
+  background: var(--paper);
+}
+.sign-in form {
+  display: grid;
+  gap: 7px;
+}
+.sign-in input {
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: inherit;
+  margin-bottom: 8px;
+}
+.sign-in .primary {
+  justify-self: stretch;
+  padding: 10px 13px;
+  margin-top: 6px;
+}
+.sign-in-lead,
+.sign-in-notice,
+.sign-in-switch,
+.sign-in-status,
+.sign-in-done p {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.sign-in-status:empty {
+  display: none;
+}
+.sign-in-service {
+  margin-bottom: 8px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.sign-in-service summary {
+  cursor: pointer;
+}
+.sign-in-service[open] summary {
+  margin-bottom: 8px;
+}
+.sign-in [role="alert"] {
+  margin: 0;
+  border-left: 3px solid #e29447;
+  padding: 8px 12px;
+  background: var(--wash);
+}
+.sign-in .link,
+.sign-in-switch .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--green);
+  font-weight: 560;
+  justify-self: start;
+}
+.sign-in-done {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+}
+.profile-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.profile-head h1 {
+  margin: 0 0 4px;
+}
+.profile-address {
+  color: var(--muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+.profile-status {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--wash);
+}
+.profile-status p {
+  margin: 0;
+}
+.profile-status .primary {
+  justify-self: start;
+}
+.profile-status dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 0;
+  font-size: 0.9rem;
+}
+.profile-status dt {
+  color: var(--muted);
+}
+.profile-status dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.profile-posts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.profile-posts li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.profile-posts time {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+@media (max-width: 760px) {
+  .account-name,
+  .account-login span {
+    display: none;
+  }
+}

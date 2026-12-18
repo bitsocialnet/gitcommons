@@ -25,6 +25,8 @@ import {
 } from "lucide-react";
 import { Settings, Theme } from "./settings.tsx";
 import { Home } from "./home.tsx";
+import { AccountButton, SignInHost } from "./accounts/sign-in.tsx";
+import { Profile, PROFILE_ROUTE } from "./accounts/profile.tsx";
 import darkBrand from "../design/logo/gitcommons-logo-on-dark.svg";
 import brand from "../design/logo/gitcommons-logo-on-light.svg";
 import tree from "../design/logo/gitcommons-mark-on-dark.svg";
@@ -606,7 +608,8 @@ function App() {
     ["#/new", "#/import", "#/join", "#/recover"].includes(hash) ||
     hash.startsWith("#/receive/") ||
     /^#\/(?:seed|backup)\/[^/]+\/[^/]+$/.test(hash);
-  const route = parseRoute(hash);
+  const profile = PROFILE_ROUTE.exec(hash)?.[1];
+  const route = profile ? null : parseRoute(hash);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const navigate = () => {
@@ -647,6 +650,9 @@ function App() {
             >
               <Search size={16} /> <span>Open repository</span>
             </button>
+            <ReaderBoundary>
+              <AccountButton />
+            </ReaderBoundary>
             <Theme />
             <ReaderBoundary>
               <Settings />
@@ -667,6 +673,10 @@ function App() {
         </ReaderBoundary>
       ) : home ? (
         <Home open={() => dialog.current?.showModal()} />
+      ) : profile ? (
+        <ReaderBoundary key={hash}>
+          <Profile address={profile} />
+        </ReaderBoundary>
       ) : route ? (
         <Project
           route={route}
@@ -685,6 +695,7 @@ function App() {
         </a>
       </footer>
       <OpenRepo dialog={dialog} />
+      <SignInHost />
     </>
   );
 }
