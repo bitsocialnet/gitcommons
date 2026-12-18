@@ -9,23 +9,49 @@
     "node": "^22.23.5 || ^24.22.3 || >=26.13.1"
   },
   "scripts": {
-    "dev": "node scripts/export-mirror.js .snapshot/mirror && vite",
-    "build": "vite build && node scripts/export-mirror.js dist/mirror",
+    "type-check": "tsc --noEmit",
+    "seed": "node scripts/seed.js",
+    "mirror": "node scripts/mirror.js",
+    "start": "node scripts/start-dev.js",
+    "dev": "node scripts/offline.js .peer-app --dev && vite",
+    "build": "vite build && node scripts/offline.js dist",
     "preview": "vite preview",
+    "test:p2p": "node scripts/test-browser.js",
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "@bitsocial/bitsocial-react-hooks": "0.8.0",
+    "@noble/hashes": "2.0.1",
+    "@pkcprotocol/pkc-js": "0.0.190",
+    "@trystero-p2p/torrent": "0.27.0",
+    "diff": "^8.0.3",
     "dompurify": "3.4.17",
+    "hash-wasm": "4.13.0",
+    "idb": "8.0.3",
     "lucide-react": "0.563.0",
     "marked": "16.4.2",
+    "node-datachannel": "0.33.3",
+    "pako": "1.0.11",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@types/pako": "1.0.7",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@types/ws": "^8",
+    "@types/yazl": "^3",
     "assert": "2.1.0",
     "isomorphic-fetch": "3.0.0",
+    "playwright-core": "1.66.0",
+    "portless": "0.11.1",
+    "typescript": "7.0.2",
     "vite": "8.3.7",
-    "vite-plugin-node-polyfills": "0.28.0"
+    "vite-plugin-node-polyfills": "0.28.0",
+    "ws": "8.21.0",
+    "yazl": "3.3.1"
+  },
+  "resolutions": {
+    "@pkcprotocol/pkc-js": "0.0.190"
   }
 }

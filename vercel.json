@@ -4,6 +4,11 @@
   "buildCommand": "corepack yarn build",
   "outputDirectory": "dist",
   "headers": [
+    { "source": "/mirrors/:owner/:repo/blobs/(.*)", "headers": [
+      { "key": "Content-Type", "value": "application/octet-stream" },
+      { "key": "Content-Disposition", "value": "attachment" },
+      { "key": "X-Content-Type-Options", "value": "nosniff" }
+    ] },
     { "source": "/mirror/blobs/(.*)", "headers": [
       { "key": "Content-Type", "value": "application/octet-stream" },
       { "key": "Content-Disposition", "value": "attachment" },

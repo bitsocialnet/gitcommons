@@ -1,0 +1,416 @@
+import { WebSocketServer } from "ws";
+import { setTimeout as delay } from "node:timers/promises";
+import { spawn } from "node:child_process";
+import { mkdtemp, rm, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { randomBytes } from "node:crypto";
+import { once } from "node:events";
+import { invitePath } from "../src/git/transfer.ts";
+import { createBackup, openBackup } from "../src/git/backup.ts";
+import { signBranch } from "../src/git/identity.ts";
+import { readSeed } from "../src/git/sync.ts";
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+import { preview } from "vite";
+
+// A loopback rendezvous only forwards WebTorrent connection offers and answers.
+// Chrome and the standalone process still negotiate real WebRTC data channels.
+const tracker = new WebSocketServer({ port: 0, host: "127.0.0.1" });
+await once(tracker, "listening");
+const local = "ws://127.0.0.1:" + tracker.address().port + "/";
+const rooms = new Map();
+let announcements = 0;
+tracker.on("connection", (socket) => {
+  socket.on("message", (raw) => {
+    const { info_hash, peer_id, to_peer_id, offers, answer, offer_id } = JSON.parse(raw.toString());
+    if (!info_hash || !peer_id) return;
+    announcements++;
+    if (!rooms.has(info_hash)) rooms.set(info_hash, new Map());
+    const room = rooms.get(info_hash);
+    room.set(peer_id, socket);
+    if (answer) {
+      room
+        .get(to_peer_id)
+        ?.send(
+          JSON.stringify({ action: "announce", info_hash, peer_id, to_peer_id, answer, offer_id }),
+        );
+    } else if (offers?.length) {
+      for (const [other, peer] of room)
+        if (other !== peer_id)
+          peer.send(JSON.stringify({ action: "announce", info_hash, peer_id, ...offers[0] }));
+    }
+  });
+  socket.on("close", () => {
+    for (const room of rooms.values())
+      for (const [id, s] of room) if (s === socket) room.delete(id);
+  });
+});
+// Start six isolated browser profiles, then remove the HTTP origin entirely.
+// This exercises actual WebRTC and the production service worker together.
+
+const server = await preview({ preview: { host: "127.0.0.1", port: 0, open: false } });
+const url = server.resolvedUrls.local[0];
+const browser = await chromium.launch(
+  process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: "chrome" },
+);
+const errors = [];
+let stopped = false;
+const click = (page, text) => page.getByText(text, { exact: true }).first().click();
+async function client() {
+  const context = await browser.newContext();
+  await context.addInitScript(() => {
+    const RTC = window.RTCPeerConnection;
+    window.RTCPeerConnection = class extends RTC {
+      constructor(config) {
+        super({ ...config, iceServers: [] });
+      }
+    };
+  });
+  const page = await context.newPage();
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.setDefaultTimeout(15000);
+  await context.route("**/*", (route) => {
+    const target = route.request().url();
+    if (target.startsWith("blob:")) return route.continue();
+    if (!target.startsWith(url) || /\/mirrors?\//.test(target)) {
+      errors.push(target);
+      return route.abort();
+    }
+    return route.continue();
+  });
+  await context.routeWebSocket(/.*/, (socket) => {
+    const relay = new WebSocket(local);
+    const queue = [];
+    socket.onMessage((data) => {
+      if (relay.readyState === 1) relay.send(data);
+      else queue.push(data);
+    });
+    relay.onopen = () => queue.forEach((data) => relay.send(data));
+    relay.onmessage = ({ data }) => socket.send(data);
+    socket.onClose(() => relay.close());
+  });
+  await page.goto(url);
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  return page;
+}
+async function hash(page) {
+  return page.locator(".clone a[download][href]").evaluate(async (el) => {
+    const bytes = await (await fetch(el.href)).arrayBuffer();
+    return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+  });
+}
+async function replicate(sender, receiver) {
+  const digest = await hash(sender);
+  await click(sender, "Share with peers");
+  await click(sender, "Pair directly");
+  const link = await sender.getByLabel("Peer invite", { exact: true }).inputValue();
+  await receiver.goto(link);
+  await click(receiver, "Create reply");
+  const reply = await receiver.getByLabel("Pairing reply").inputValue();
+  await sender.getByLabel("Pairing reply").fill(reply);
+  await click(sender, "Connect");
+  const status = await receiver.getByText(/Verified and saved/).innerText();
+  console.log(status);
+  await receiver.getByRole("link", { name: "Open repository", exact: true }).click();
+  await receiver.waitForSelector(".file-list");
+  await receiver.reload();
+  await receiver.waitForSelector(".file-list");
+  assert.deepEqual(await hash(receiver), digest);
+  return status;
+}
+
+const dir = await mkdtemp(join(tmpdir(), "gitcommons-seeder-"));
+const store = join(dir, "store");
+const earlier = join(dir, "v1.gcseed");
+const file = join(dir, "project.gcseed");
+const files = url + "#/local/grove/files";
+const processes = new Set();
+async function daemon(args, path = store) {
+  const child = spawn(process.execPath, ["scripts/seed.js", "--store", path, ...args], {
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+  processes.add(child);
+  child.on("exit", () => processes.delete(child));
+  const lines = createInterface({ input: child.stdout });
+  const timeout = setTimeout(() => child.kill(), 20000);
+  try {
+    for await (const line of lines) {
+      if (line.startsWith("Invite: ")) return { child, link: line.slice(8) };
+      console.log(line);
+    }
+    throw new Error("Seeder did not provide an invite");
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+async function stop(child) {
+  const exited = once(child, "exit");
+  child.kill();
+  await exited;
+}
+async function edit(page, text, fork) {
+  await page.goto(files);
+  await click(page, "README.md");
+  await click(page, "Edit file");
+  await page.getByLabel("File contents").fill(text);
+  await click(page, "Preview changes");
+  await click(page, fork ? "Commit to a fork" : "Commit to local branch");
+  await page.locator("[name=author]").fill(fork ? "Carol" : "Alice");
+  if (fork) await page.getByLabel("Fork name").fill("carol/grove");
+  await click(page, fork ? "Save fork" : "Save local commit");
+  await page.waitForSelector(".blob-source");
+}
+async function inspect(page, repo = "local/grove") {
+  return page.evaluate(async (repo) => {
+    const db = await new Promise((resolve) => {
+      const r = indexedDB.open("gitcommons.local");
+      r.onsuccess = () => resolve(r.result);
+    });
+    const read = (store) =>
+      new Promise((resolve) => {
+        const r = db.transaction(store).objectStore(store).get(repo);
+        r.onsuccess = () => resolve(r.result);
+      });
+    const key = await read("owners");
+    const project = await read("projects");
+    db.close();
+    return { key: key?.extractable, origin: project?.replica };
+  }, repo);
+}
+const password = randomBytes(24).toString("base64url");
+const keyFile = join(dir, "original.gckey"),
+  legacyFile = join(dir, "legacy.gckey");
+async function backupKey(page, path) {
+  await click(page, "Back up signing key");
+  await page.getByLabel("Backup passphrase").fill(password);
+  await page.getByLabel("Confirm passphrase").fill(password);
+  if (path === legacyFile) await page.getByText(/non-exportable key/).waitFor();
+  const download = page.waitForEvent("download");
+  await click(page, "Download encrypted backup");
+  const item = await download;
+  assert.ok(item.suggestedFilename().endsWith(".gckey"));
+  await item.saveAs(path);
+  await page.getByRole("link", { name: "Open repository", exact: true }).click();
+  await page.waitForSelector(".file-list");
+}
+async function recover(page, path, expected) {
+  const before = await inspect(page);
+  await page.goto(url);
+  await page.locator(".directory-head").getByText("Restore signing key").click();
+  await page.getByLabel("Signing backup").setInputFiles(path);
+  await page.getByLabel("Backup passphrase").fill(password + "-incorrect");
+  await click(page, "Review backup");
+  await page
+    .getByRole("alert")
+    .filter({ hasText: /Incorrect passphrase/ })
+    .waitFor();
+  assert.deepEqual(await inspect(page), before);
+  await page.getByLabel("Backup passphrase").fill(password);
+  await click(page, "Review backup");
+  const confirm = page.getByText("Restore on this device", { exact: true });
+  await confirm.waitFor();
+  assert.deepEqual(await inspect(page), before);
+  if (before.origin) await page.getByText(/newer local revision/).waitFor();
+  await confirm.click();
+  await page.getByRole("link", { name: "Open repository", exact: true }).click();
+  await page.reload();
+  await page.waitForSelector(".file-list");
+  const restored = await inspect(page);
+  assert.equal(restored.origin.publisher, true);
+  assert.equal(restored.key, false);
+  assert.equal(restored.origin.signature, expected.signature);
+  assert.equal(restored.origin.publicKey, expected.publicKey);
+}
+try {
+  const [a, b, c, d, e, f] = await Promise.all(Array.from({ length: 6 }, () => client()));
+  await server.close();
+  stopped = true;
+  await a.reload();
+  await a.locator(".intro a[href='#/new']").click();
+  await a.locator("[name=repo]").fill("local/grove");
+  await a.locator("[name=author]").fill("Alice");
+  await a.locator("[name=readme]").fill("# Offline Git\n" + randomBytes(32000).toString("hex"));
+  await click(a, "Create repository");
+  await a.waitForSelector(".file-list");
+  const first = await inspect(a);
+  assert.equal(first.key, false);
+  assert.equal(first.origin.seq, 1);
+  await backupKey(a, keyFile);
+  await replicate(a, b);
+
+  assert.equal((await inspect(b)).key, undefined);
+  await click(b, "Share with peers");
+  await click(b, "Seed with the browser closed");
+  const initial = b.waitForEvent("download");
+  await click(b, "Download seeder file");
+  await (await initial).saveAs(earlier);
+  await b.goto(files);
+  await replicate(b, c);
+  await a.reload();
+  await edit(a, "# Changed on A\n");
+  const latest = await inspect(a);
+  assert.equal(latest.origin.publicKey, first.origin.publicKey);
+  assert.equal(latest.origin.seq, 2);
+  // Simulate the previous release in this disposable profile. A v2 database
+  // has a non-exportable owner key and no wrapped copy.
+  await a.evaluate(async () => {
+    const db = await new Promise((resolve) => {
+      const r = indexedDB.open("gitcommons.local");
+      r.onsuccess = () => resolve(r.result);
+    });
+    const tx = db.transaction("vaults", "readwrite");
+    tx.objectStore("vaults").delete("local/grove");
+    await new Promise((resolve) => {
+      tx.oncomplete = resolve;
+    });
+    db.close();
+  });
+  await backupKey(a, legacyFile);
+  const digest = await hash(a);
+  assert.match(await replicate(a, b), /Received \d+ B · Reused [\d.]+ KiB/);
+  await a.context().close();
+  assert.match(await replicate(b, c), /Received \d+ B · Reused [\d.]+ KiB/);
+  await click(c, "History");
+  await c.waitForSelector(".history-list li");
+  assert.equal(await c.locator(".history-list li").count(), 2);
+  await edit(c, "# Fork on C\n", true);
+  const fork = await inspect(c, "carol/grove");
+  assert.equal(fork.key, false);
+  assert.notEqual(fork.origin.publicKey, first.origin.publicKey);
+  assert.equal((await inspect(c)).origin.signature, latest.origin.signature);
+  await c.context().close();
+  await click(b, "Stop seeding");
+  await click(b, "Seed with the browser closed");
+  const downloaded = b.waitForEvent("download");
+  await click(b, "Download seeder file");
+  await (await downloaded).saveAs(file);
+  await b.context().close();
+  const saved = await readSeed(new Blob([await readFile(file)]));
+  assert.equal(saved.origin.signature, latest.origin.signature);
+  await stop((await daemon([file, "--direct"])).child);
+  await rm(file);
+  const { child, link } = await daemon(["--direct"]);
+  await d.goto(url + link);
+  await click(d, "Create reply");
+  child.stdin.write((await d.getByLabel("Pairing reply").inputValue()) + "\n");
+  try {
+    await d.getByRole("link", { name: "Open repository", exact: true }).click();
+  } catch (e) {
+    console.log(await d.locator("body").innerText());
+    throw e;
+  }
+  assert.deepEqual(await hash(d), digest);
+  await stop(child);
+  assert.equal(announcements, 0);
+  for (const [invite, reason] of [
+    [{ ...first.origin, offer: "obsolete" }, /older signed revision/],
+    [{ ...latest.origin, size: latest.origin.size + 1 }, /Invalid repository signature/],
+  ]) {
+    await d.goto(url + invitePath(invite));
+    await d.getByRole("alert").filter({ hasText: reason }).waitFor();
+    assert.equal((await inspect(d)).origin.signature, latest.origin.signature);
+    assert.equal(await d.getByText("Connect to peers", { exact: true }).count(), 0);
+  }
+  await d.goto(files);
+  const autoStore = join(dir, "follow");
+  const follower = await daemon([earlier, "--tracker", local], autoStore);
+  await click(d, "Share with peers");
+  await click(d, "Keep seeding & syncing");
+  await click(d, "local/grove");
+  await d.reload();
+  await click(d, "Share with peers");
+  await d.getByText("Stop automatic seeding").waitFor();
+  let updated;
+  for (let i = 0; i < 70; i++) {
+    updated = await readSeed(new Blob([await readFile(join(autoStore, "repository.gcseed"))]));
+    if (updated.origin.seq === 2) break;
+    await delay(250);
+  }
+  console.log(
+    "Rendezvous messages",
+    announcements,
+    " · ",
+    await d.locator(".peer-page [role=status]").innerText(),
+    errors,
+  );
+  assert.equal(updated.origin.signature, latest.origin.signature);
+  const secondTab = await d.context().newPage();
+  await secondTab.goto(url + "#/seed/local/grove");
+  await secondTab.getByText("Stop automatic seeding").waitFor();
+  await click(secondTab, "Stop automatic seeding");
+  await d.getByText("Keep seeding & syncing").waitFor();
+  await d.context().close();
+  await e.goto(url + follower.link);
+  await click(e, "Connect to peers");
+  await e.getByRole("link", { name: "Open repository", exact: true }).click();
+  assert.deepEqual(await hash(e), digest);
+  await stop(follower.child);
+  const restarted = await daemon(["--direct"], autoStore);
+  assert.equal(restarted.link.startsWith(invitePath(latest.origin) + "/"), true);
+  await stop(restarted.child);
+  console.log(
+    "Passed browser resume, automatic seeder catch-up and discovery from the original invite.",
+  );
+  const count = announcements;
+  await recover(f, keyFile, first.origin);
+  assert.equal(announcements, count);
+  await replicate(e, f);
+  await edit(f, "# Published from original backup\n");
+  const restored = await inspect(f);
+  assert.equal(restored.origin.seq, 3);
+  assert.equal(restored.origin.publicKey, first.origin.publicKey);
+  assert.equal(restored.origin.certificate, undefined);
+  await replicate(f, e);
+  assert.equal((await inspect(e)).key, undefined);
+  // An independent signer can reuse the repository name and entire Git
+  // history. That is not enough to acquire a follower's publishing access.
+  const original = await openBackup(new Blob([await readFile(keyFile)]), password);
+  const { repo, branch, head, digest: hashValue, size } = original.origin;
+  const other = await signBranch({ repo, branch, head, digest: hashValue, size });
+  const wrong = await createBackup(
+    { origin: other.origin, bundle: original.bundle },
+    other.privateKey,
+    other.vault,
+    password,
+  );
+  await e.goto(url + "#/recover");
+  await e
+    .getByLabel("Signing backup")
+    .setInputFiles({
+      name: "another.gckey",
+      mimeType: "application/octet-stream",
+      buffer: Buffer.from(await wrong.arrayBuffer()),
+    });
+  await e.getByLabel("Backup passphrase").fill(password);
+  await click(e, "Review backup");
+  await e
+    .getByRole("alert")
+    .filter({ hasText: /identity mismatch/ })
+    .waitFor();
+  assert.equal((await inspect(e)).key, undefined);
+  assert.equal((await inspect(e)).origin.signature, restored.origin.signature);
+  await recover(e, legacyFile, restored.origin);
+  await edit(e, "# Published from legacy signing recovery\n");
+  const recovered = await inspect(e);
+  assert.equal(recovered.origin.seq, 4);
+  assert.equal(recovered.origin.publicKey, first.origin.publicKey);
+  assert.ok(recovered.origin.certificate);
+  await replicate(e, f);
+  assert.equal((await inspect(f)).origin.signature, recovered.origin.signature);
+  assert.equal(announcements, count);
+  console.log(
+    "Passed offline key recovery, live signing after reload, and older backup on newer history.",
+  );
+  assert.deepEqual(errors, []);
+  console.log(
+    "Signed A → B → C, incremental update, fork, independent seeder restart → D passed with HTTP offline.",
+  );
+} finally {
+  for (const child of processes) child.kill();
+  if (!stopped) await server.close();
+  await browser.close();
+  tracker.close();
+  await rm(dir, { recursive: true, force: true });
+}

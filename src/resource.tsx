@@ -1,7 +1,14 @@
+import type { Resource } from "./types.ts";
 import React, { useEffect, useState } from "react";
 
-export function useResource(load, key) {
-  const [result, setResult] = useState({ key, loading: true });
+export function useResource<T>(
+  load: (key: string, signal: AbortSignal) => Promise<T>,
+  key: string,
+): Resource<T> {
+  const [result, setResult] = useState<Omit<Resource<T>, "retry"> & { key: string }>({
+    key,
+    loading: true,
+  });
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -28,7 +35,7 @@ export function useResource(load, key) {
   return { ...state, retry };
 }
 
-export function Notice({ resource, loading }) {
+export function Notice({ resource, loading }: { resource: Resource<unknown>; loading?: string }) {
   if (resource.error)
     return (
       <p role="alert" className="notice">

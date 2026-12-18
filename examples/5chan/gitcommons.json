@@ -1,3 +1,10 @@
 {
-  "community": "5chan-feedback.bso"
+  "community": "5chan-feedback.bso",
+  "resolutions": {
+    "QmepqvqoE4imRfZCE4kQ3Ue7NproUy8zj2251khYr1hcAa": {
+      "commit": "697956cd041541e31bc7c09cd71667045a9a0296",
+      "release": "v0.10.4",
+      "releaseCommit": "40ebfcebdfb4b4cac18e8e728d8c8a0cc997694d"
+    }
+  }
 }

@@ -9,14 +9,14 @@ import {
   parseRoute,
   resolveReadmeRef,
   seeditUrl,
-} from "../src/project.js";
-import { fromPeer, isProjectPost, isProjectReply, safeLink } from "../src/comments.js";
+} from "../src/project.ts";
+import { fromPeer, isProjectPost, isProjectReply, safeLink } from "../src/comments.ts";
 
 const cid = "QmVZ62VuHYXavTwe9UN2kSMGy9SxxvYDn6jBfg4FpRPrfi";
 const replyCid = "Qmcw1B7GmPfm5WAXJQPG4EUrVC2rY5K8btsAZG8PqV2bob";
 const address = "askseedit.bso";
 
-test("only rate limits may use the labeled last known commit", async (t) => {
+test("rate limits can use the labeled last known commit while missing projects fail", async (t) => {
   let respond = () =>
     new Response(null, { status: 403, headers: { "x-ratelimit-remaining": "0" } });
   t.mock.method(globalThis, "fetch", async () => respond());
@@ -103,7 +103,7 @@ test("a second repository onboards with its remote root manifest, with no regist
   );
 });
 
-test("an upstream manifest takes precedence over a pilot and only a 404 enables the example", async (t) => {
+test("upstream manifests override pilots and invalid responses never select an example", async (t) => {
   let response = () => Response.json({ community: "project.bso" });
   t.mock.method(globalThis, "fetch", async () => response());
   const read = (repo) => loadManifest(repo, new AbortController().signal);
@@ -154,4 +154,36 @@ test("removed content and non-web post links stay out of rendered contributions"
   assert.equal(hidden.link, null);
   assert.equal(safeLink("file:///tmp/example"), undefined);
   assert.equal(safeLink("https://example.org"), "https://example.org/");
+});
+
+test("pilot discussions and dated metadata survive an unreachable GitHub without guessing other bindings", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new TypeError("Network down");
+  });
+  const signal = new AbortController().signal;
+  const { resolutions, ...pilot } = await loadManifest("bitsocialnet/5chan", signal);
+  assert.deepEqual(pilot, { community: "5chan-feedback.bso", example: true, offline: true });
+  assert.equal(Object.values(resolutions)[0].release, "v0.10.4");
+  assert.ok((await loadCommit("bitsocialnet/5chan", signal)).cachedAt);
+  await assert.rejects(loadManifest("unknown/project", signal), /Unable to reach/);
+  await assert.rejects(loadManifest("bitsocialnet/5chan", AbortSignal.abort()), /Network down/);
+});
+
+test("discussion release links require valid CIDs and full commit IDs", () => {
+  const record = { commit: "a".repeat(40), release: "v1.0", releaseCommit: "b".repeat(40) };
+  const config = { community: address, resolutions: { [cid]: record } };
+  assert.deepEqual(parseManifest(config), config);
+  for (const bad of [
+    { ...record, release: "../test" },
+    { ...record, commit: "main" },
+    { ...record, releaseCommit: "xyz" },
+  ])
+    assert.throws(
+      () => parseManifest({ ...config, resolutions: { [cid]: bad } }),
+      /Invalid resolution/,
+    );
+  assert.throws(
+    () => parseManifest({ ...config, resolutions: { unrelated: record } }),
+    /Invalid resolution/,
+  );
 });
