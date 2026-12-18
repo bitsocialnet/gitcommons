@@ -613,16 +613,30 @@ function Project({ route }: { route: Route }) {
     );
   return hasProject(route.repo) ? <LocalProject route={route} /> : <RemoteProject route={route} />;
 }
+const PROJECT_TAB = /^(?:files|history|issues|patches|readme|discussions)$/;
+/**
+ * Peer tools share prefixes with project links (#/<owner>/<name>/<tab>), so owners named receive,
+ * seed or backup stay reachable: an invite body is never a tab name, and a tab name is read as a
+ * repository to share only when that repository is saved here.
+ */
+function isPeerPage(hash: string) {
+  if (["#/new", "#/import", "#/join", "#/recover"].includes(hash)) return true;
+  // The third segment is the tab slot of a project link: an invite body or a repository name here.
+  const [, mode, second, third, ...rest] = hash.split("/");
+  if (mode === "receive") return hash.startsWith("#/receive/") && !PROJECT_TAB.test(third ?? "");
+  if (mode !== "seed" && mode !== "backup") return false;
+  return Boolean(
+    second && third && !rest.length && (replicas.has(second + "/" + third) || !PROJECT_TAB.test(third)),
+  );
+}
 function App() {
   const [hash, setHash] = useState(location.hash);
   const home = ["", "#", "#/"].includes(hash);
-  const peerPage =
-    ["#/new", "#/import", "#/join", "#/recover"].includes(hash) ||
-    hash.startsWith("#/receive/") ||
-    /^#\/(?:seed|backup)\/[^/]+\/[^/]+$/.test(hash);
+  const peerPage = isPeerPage(hash);
   const profile = PROFILE_ROUTE.exec(hash)?.[1];
   const rad = parseRadRoute(hash);
-  const route = profile || rad || hash === "#/rad" || hash.startsWith("#/rad/") ? null : parseRoute(hash);
+  // A #/rad/… hash that is not a Radicle page can still be a project such as rad/tools.
+  const route = profile || rad ? null : parseRoute(hash);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const navigate = () => {

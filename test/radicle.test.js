@@ -1,8 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { isSeedHost, parseRadicleInput, parseRepo, unifiedDiff } from "../src/radicle/api.ts";
-import { parseRadRoute, radHref, radPathHref } from "../src/radicle/route.ts";
-import { bundleFromPack, demuxPack, parseAdvertisement, pktLine } from "../src/radicle/clone.ts";
+import { parseRadRoute, radHref, radPathHref, resolveRepoPath } from "../src/radicle/route.ts";
+import {
+  bundleFromPack,
+  demuxPack,
+  fetchRadicleBranch,
+  parseAdvertisement,
+  pktLine,
+  rawPack,
+  readPktLines,
+} from "../src/radicle/clone.ts";
 
 const rid = "rad:z3gqcJUoA1n9HaHKufZs5FCSGazv5";
 const sha = "77171ed57c8a6a2e36690a9685bebe1bd074adc4";
@@ -33,6 +41,20 @@ test("opens Radicle IDs and explorer links", () => {
   assert.equal(parseRadicleInput("rad:notarid"), undefined);
 });
 
+test("opens the seed Git URL the sidebar shows", () => {
+  const z = rid.slice(4);
+  assert.deepEqual(parseRadicleInput(`https://seed.radicle.garden/${z}.git`), { rid, seed: "seed.radicle.garden" });
+  assert.deepEqual(parseRadicleInput(`https://seed.example.org:8443/${z}.git/`), { rid, seed: "seed.example.org:8443" });
+  for (const bad of [
+    `http://seed.radicle.garden/${z}.git`,
+    `https://localhost/${z}.git`,
+    `https://user:pw@seed.radicle.garden/${z}.git`,
+    `https://seed.radicle.garden/${z}0OIl.git`,
+    `https://seed.radicle.garden/x/${z}.git`,
+  ])
+    assert.equal(parseRadicleInput(bad), undefined, bad);
+});
+
 test("accepts public seed hosts only", () => {
   assert.ok(isSeedHost("seed.radicle.garden"));
   assert.ok(isSeedHost("seed.example.org:8443"));
@@ -56,6 +78,17 @@ test("routes Radicle pages and rejects unsafe paths", () => {
   assert.equal(parseRadRoute("#/rad/seed.radicle.garden/" + rid + "/files/%2E%2E"), null);
   assert.equal(parseRadRoute("#/radicle/heartwood/files"), null);
   assert.equal(parseRadRoute("#/rad/localhost/" + rid), null);
+});
+
+test("resolves Markdown links from the containing file", () => {
+  assert.equal(resolveRepoPath("setup.md"), "setup.md");
+  assert.equal(resolveRepoPath("setup.md", "README.md"), "setup.md");
+  assert.equal(resolveRepoPath("setup.md", "docs/guide.md"), "docs/setup.md");
+  assert.equal(resolveRepoPath("./images/a b.png", "docs/guide.md"), "docs/images/a b.png");
+  assert.equal(resolveRepoPath("../README.md", "docs/guide.md"), "README.md");
+  assert.equal(resolveRepoPath("/setup.md", "docs/guide.md"), "setup.md");
+  assert.equal(resolveRepoPath("../../../x.md", "docs/guide.md"), "x.md");
+  assert.equal(resolveRepoPath("next.md?plain=1#top", "my docs/100%.md"), "my docs/next.md");
 });
 
 test("reads both httpd repository payload shapes", () => {
@@ -138,7 +171,53 @@ test("collects the pack from side-band data and reports seed errors", () => {
   assert.throws(() => demuxPack(bytes(pktLine("ERR access denied\n"))), /access denied/);
 });
 
+test("rejects malformed and truncated pkt-line headers", () => {
+  const lines = (...input) => [...readPktLines(bytes(...input))].map(({ data }) => data && new TextDecoder().decode(data));
+  assert.deepEqual(lines(pktLine("NAK\n"), "0000"), ["NAK\n", null]);
+  assert.throws(() => lines(pktLine("NAK\n"), "00"), /Truncated/);
+  assert.throws(() => lines("00zzNAK\n"), /Invalid/);
+  assert.throws(() => lines("0g08NAK\n"), /Invalid/);
+});
+
+test("finds the pack in a response without side-band", () => {
+  const pack = bytes("PACK", new Uint8Array([0, 0, 0, 2, 0, 0, 0, 0]));
+  assert.deepEqual(rawPack(bytes(pktLine("NAK\n"), pack)), pack);
+  assert.throws(() => rawPack(bytes(pktLine("ERR upload-pack: not our ref\n"))), /refused the fetch: upload-pack: not our ref/);
+  assert.throws(() => rawPack(bytes(pktLine("NAK\n"))), /did not send a Git pack/);
+  assert.throws(() => rawPack(bytes(pktLine("NAK\n"), "garbage")), /Invalid Git response/);
+});
+
 test("wraps a fetched pack as a one-branch bundle", async () => {
   const bundle = bundleFromPack(sha, "main", bytes("PACK"));
   assert.equal(await bundle.text(), `# v2 git bundle\n${sha} refs/heads/main\n\nPACK`);
+});
+
+test("keeps the finished bundle within the 128 MiB import limit", () => {
+  const limit = 128 * 1024 * 1024;
+  const header = `# v2 git bundle\n${sha} refs/heads/main\n\n`.length;
+  const pack = new Uint8Array(limit);
+  assert.equal(bundleFromPack(sha, "main", pack.subarray(0, limit - header)).size, limit);
+  assert.throws(() => bundleFromPack(sha, "main", pack.subarray(0, limit - header + 1)), /larger than 128 MiB/);
+});
+
+test("stops reading a ref advertisement past its budget", async (t) => {
+  const chunk = new Uint8Array(1024 * 1024).fill(0x30);
+  let reads = 0;
+  let cancelled = false;
+  t.mock.method(globalThis, "fetch", async () =>
+    new Response(
+      new ReadableStream({
+        pull(controller) {
+          reads++;
+          controller.enqueue(chunk);
+        },
+        cancel() {
+          cancelled = true;
+        },
+      }),
+    ),
+  );
+  await assert.rejects(fetchRadicleBranch("seed.radicle.garden", rid, "main", sha), /advertises more refs/);
+  assert.ok(cancelled);
+  assert.ok(reads <= 34, String(reads));
 });

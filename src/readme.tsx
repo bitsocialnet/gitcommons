@@ -100,6 +100,32 @@ function readmeContent(html: string, repo: string, branch?: string | null, mirro
   return wrapper.innerHTML;
 }
 
+/** GitHub-style heading anchor: lowercase, keep letters, marks, numbers, "_", "-" and spaces as "-". */
+const headingSlug = (text: string) =>
+  text
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "")
+    .replaceAll(" ", "-");
+
+/** Scrolls to the heading an in-page link such as `#install` names. The router owns the hash. */
+export function followHeadingLink(event: React.MouseEvent<HTMLElement>) {
+  const href = (event.target as Element).closest("a")?.getAttribute("href");
+  if (!href?.startsWith("#") || href.startsWith("#/")) return;
+  event.preventDefault();
+  let target = href.slice(1);
+  try {
+    target = decodeURIComponent(target);
+  } catch {
+    // Keep the raw fragment.
+  }
+  target = target.toLowerCase();
+  const headings = event.currentTarget.querySelectorAll("h1,h2,h3,h4,h5,h6");
+  Array.from(headings)
+    .find((h) => headingSlug(h.textContent ?? "") === target)
+    ?.scrollIntoView();
+}
+
 export default function Readme({
   repo,
   branch,
@@ -154,19 +180,7 @@ export default function Readme({
         ref={article}
         className="readme"
         onClick={(event) => {
-          const href = (event.target as Element).closest("a")?.getAttribute("href");
-          if (!mirror || !href?.startsWith("#") || href.startsWith("#/")) return;
-          event.preventDefault();
-          const headings = event.currentTarget.querySelectorAll("h1,h2,h3,h4,h5,h6");
-          const heading = Array.from(headings).find(
-            (h) =>
-              h.textContent
-                .trim()
-                .toLowerCase()
-                .replace(/[^\w -]/g, "")
-                .replaceAll(" ", "-") === href.slice(1),
-          );
-          heading?.scrollIntoView();
+          if (mirror) followHeadingLink(event);
         }}
         dangerouslySetInnerHTML={{ __html: html }}
       />

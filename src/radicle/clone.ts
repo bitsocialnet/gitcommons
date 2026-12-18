@@ -5,7 +5,12 @@ import { isSeedHost, isSha } from "./api.ts";
  * passes CORS preflight; v2 needs a Git-Protocol header the seeds do not allow) and wraps the
  * pack as a Git bundle for the existing browser import, which verifies every object.
  */
+// Matches MAX_BUNDLE in ../git/pack.ts, the import limit for the finished bundle. Kept local so the
+// Radicle chunk does not load the pack parser.
 const MAX_CLONE = 128 * 1024 * 1024;
+// Radicle seeds advertise every delegate's refs and collaborative objects, not only branches.
+const MAX_ADVERTISEMENT = 32 * 1024 * 1024;
+const TOO_LARGE = "This repository is larger than 128 MiB, the browser import limit.";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -18,9 +23,11 @@ const FLUSH = encoder.encode("0000");
 /** Splits a pkt-line stream. Flush and delimiter packets are returned as null. */
 export function* readPktLines(bytes: Uint8Array, start = 0): Generator<{ data: Uint8Array | null; end: number }> {
   let offset = start;
-  while (offset + 4 <= bytes.length) {
-    const length = parseInt(decoder.decode(bytes.subarray(offset, offset + 4)), 16);
-    if (Number.isNaN(length)) throw new Error("Invalid Git response from the seed.");
+  while (offset < bytes.length) {
+    if (offset + 4 > bytes.length) throw new Error("Truncated Git response from the seed.");
+    const header = decoder.decode(bytes.subarray(offset, offset + 4));
+    if (!/^[0-9a-f]{4}$/i.test(header)) throw new Error("Invalid Git response from the seed.");
+    const length = parseInt(header, 16);
     if (length < 4) {
       offset += 4;
       yield { data: null, end: offset };
@@ -71,7 +78,7 @@ export function demuxPack(bytes: Uint8Array, progress?: (message: string) => voi
     if (data[0] === 1) {
       chunks.push(data.subarray(1));
       size += data.length - 1;
-      if (size > MAX_CLONE) throw new Error("This repository is larger than 128 MiB, the browser import limit.");
+      if (size > MAX_CLONE) throw new Error(TOO_LARGE);
     } else if (data[0] === 2) progress?.(decoder.decode(data.subarray(1)));
     else throw new Error("The seed reported an error: " + decoder.decode(data.subarray(1)).trim());
   }
@@ -85,12 +92,31 @@ export function demuxPack(bytes: Uint8Array, progress?: (message: string) => voi
   return pack;
 }
 
-export function bundleFromPack(head: string, branch: string, pack: Uint8Array) {
-  return new Blob([encoder.encode(`# v2 git bundle\n${head} refs/heads/${branch}\n\n`), pack as BlobPart]);
+/** Finds the pack in an upload-pack response without side-band: negotiation pkt-lines, then raw pack bytes. */
+export function rawPack(bytes: Uint8Array) {
+  let offset = 0;
+  while (decoder.decode(bytes.subarray(offset, offset + 4)) !== "PACK") {
+    const next = readPktLines(bytes, offset).next();
+    if (next.done) throw new Error("The seed did not send a Git pack.");
+    const text = next.value.data ? decoder.decode(next.value.data) : "";
+    if (text.startsWith("ERR ")) throw new Error("The seed refused the fetch: " + text.slice(4).trim());
+    offset = next.value.end;
+  }
+  return bytes.subarray(offset);
 }
 
-async function readLimited(response: Response, onBytes?: (bytes: number) => void) {
-  if (!response.body) return new Uint8Array(await response.arrayBuffer());
+export function bundleFromPack(head: string, branch: string, pack: Uint8Array) {
+  const header = encoder.encode(`# v2 git bundle\n${head} refs/heads/${branch}\n\n`);
+  if (header.length + pack.length > MAX_CLONE) throw new Error(TOO_LARGE);
+  return new Blob([header, pack as BlobPart]);
+}
+
+async function readLimited(response: Response, limit: number, tooLarge: string, onBytes?: (bytes: number) => void) {
+  if (!response.body) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length > limit) throw new Error(tooLarge);
+    return bytes;
+  }
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -98,9 +124,9 @@ async function readLimited(response: Response, onBytes?: (bytes: number) => void
     const { done, value } = await reader.read();
     if (done) break;
     size += value.length;
-    if (size > MAX_CLONE + 1024 * 1024) {
+    if (size > limit) {
       await reader.cancel();
-      throw new Error("This repository is larger than 128 MiB, the browser import limit.");
+      throw new Error(tooLarge);
     }
     chunks.push(value);
     onBytes?.(size);
@@ -127,7 +153,9 @@ export async function fetchRadicleBranch(
   const init = { signal, credentials: "omit", redirect: "error" } as const;
   const advertised = await fetch(base + "/info/refs?service=git-upload-pack", init);
   if (!advertised.ok) throw new Error(seed + " cannot serve this repository over Git (" + advertised.status + ").");
-  const refs = parseAdvertisement(new Uint8Array(await advertised.arrayBuffer()));
+  const refs = parseAdvertisement(
+    await readLimited(advertised, MAX_ADVERTISEMENT, seed + " advertises more refs than the browser can read (over 32 MiB)."),
+  );
   const head = refs.refs.get("refs/heads/" + branch) ?? (refs.symref === "refs/heads/" + branch ? refs.head : undefined);
   if (!head) throw new Error("The seed does not advertise the canonical " + branch + " branch.");
   if (expectedHead && head !== expectedHead)
@@ -143,9 +171,7 @@ export async function fetchRadicleBranch(
     body,
   });
   if (!response.ok) throw new Error(seed + " refused the Git fetch (" + response.status + ").");
-  const bytes = await readLimited(response, onBytes);
-  const pack = caps.includes("side-band-64k")
-    ? demuxPack(bytes)
-    : bytes.subarray(bytes.findIndex((_, i) => decoder.decode(bytes.subarray(i, i + 4)) === "PACK"));
+  const bytes = await readLimited(response, MAX_CLONE + 1024 * 1024, TOO_LARGE, onBytes);
+  const pack = caps.includes("side-band-64k") ? demuxPack(bytes) : rawPack(bytes);
   return { head, bundle: bundleFromPack(head, branch, pack) };
 }
