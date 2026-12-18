@@ -262,8 +262,9 @@ export function Home({ open }: { open: () => void }) {
             </h1>
             <p>
               GitCommons is a peer-to-peer home for open source. Your code moves between peers as
-              plain, signed Git, following Radicle’s model. The community around it lives on
-              Bitsocial. No company in the middle, no server holding your code, no account to lose.
+              plain, signed Git, and any Radicle repository opens straight from its seeds. The
+              community around it lives on Bitsocial. No company in the middle and no server holding
+              your code.
             </p>
             <div className="actions">
               <a className="primary" href="#/new">
@@ -275,6 +276,7 @@ export function Home({ open }: { open: () => void }) {
             </div>
             <p className="intro-note">
               Free software · Runs in your browser · Working prototype ·{" "}
+              <a href="#/rad">Browse Radicle</a> ·{" "}
               <button onClick={() => jump("why")}>
                 How it works <ArrowDown size={14} aria-hidden="true" />
               </button>

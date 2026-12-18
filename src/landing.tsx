@@ -139,8 +139,14 @@ export function Halves() {
               "Issues, patches and reviews stored as signed Git objects that work offline",
               "Delegates and signature thresholds that decide who can merge",
             ]}
-            lacks="profiles, feeds, discovery and community spaces. Every contributor also has to install and run a node."
-            today="export any Radicle repository as a browsable mirror with its issues, patches and reviews."
+            lacks="profiles, feeds, discovery and community spaces. Publishing also needs a Radicle node, so every contributor has to install one."
+            today={
+              <>
+                open any repository on public Radicle seeds with its files, history, issues, patches
+                and reviews, then copy it into GitCommons with its full history.{" "}
+                <a href="#/rad">Browse Radicle</a>.
+              </>
+            }
           />
           <span className="halves-plus" aria-hidden="true">
             +
@@ -150,7 +156,7 @@ export function Halves() {
             role="Peer-to-peer social network"
             brings={[
               "Communities that already run 5chan and Seedit with no central server",
-              "Identities that are keys rather than accounts, with profiles and follows on the way",
+              "One account for Seedit, GitCommons and every other Bitsocial app, backed by a key you can download",
               "Anti-spam challenges that each community chooses for itself",
               "Public RPC, so people join from a browser or phone without running a server",
             ]}
@@ -181,7 +187,7 @@ export function Halves() {
 const steps = [
   {
     name: "Create",
-    text: "Start a repository in your browser or import an existing branch. Commits are real Git objects saved on your device, and the browser generates your publishing key.",
+    text: "Start a repository in your browser, import an existing branch, or copy any Radicle repository with its full history. Commits are real Git objects saved on your device, and the browser generates your publishing key.",
     link: ["#/new", "New repository"],
   },
   {
@@ -207,8 +213,8 @@ export function Flow() {
         <div className="l-copy">
           <h2 id="flow-title">From first commit to first contributor, with no server in between.</h2>
           <p className="l-lead">
-            GitCommons runs entirely in your browser. There is nothing to install and no account to
-            create.
+            GitCommons runs entirely in your browser. There is nothing to install, and you can start
+            without an account.
           </p>
         </div>
         <ol className="flow-steps">
@@ -237,8 +243,8 @@ const guarantees = [
   },
   {
     icon: Fingerprint,
-    title: "No sign-up",
-    text: "No email, password or account that someone can suspend. Your key is your identity, and it never leaves your device unless you back it up.",
+    title: "Your key is your identity",
+    text: "Start without signing up. The optional Bitsocial account stores only an encrypted copy of your key, so the service cannot use it, and you can download the key and leave at any time.",
   },
   {
     icon: KeyRound,
@@ -289,9 +295,9 @@ export function Guarantees() {
   );
 }
 
-const Soon = ({ children }: { children: ReactNode }) => (
+const Soon = ({ children, label = "Planned" }: { children: ReactNode; label?: string }) => (
   <>
-    <span className="soon">Planned</span> {children}
+    <span className="soon">{label}</span> {children}
   </>
 );
 const rows: [string, ReactNode, ReactNode, ReactNode][] = [
@@ -312,13 +318,13 @@ const rows: [string, ReactNode, ReactNode, ReactNode][] = [
     "Identity",
     "An account that can be suspended",
     "A node key with an alias",
-    "A key generated in your browser",
+    "A key in your browser, with an optional Bitsocial account",
   ],
   [
     "Patches and issues",
     "Pull requests and issues in GitHub’s database",
     "Signed Git objects",
-    "Browser patches today; Radicle records read-only",
+    "Browser patches, plus live Radicle issues and patches (read-only)",
   ],
   [
     "Community space",
@@ -330,7 +336,7 @@ const rows: [string, ReactNode, ReactNode, ReactNode][] = [
     "Profiles and discovery",
     "Profiles, stars, Explore",
     "Node aliases only",
-    <Soon>Bitsocial profile nodes</Soon>,
+    <Soon label="Beta">Bitsocial accounts and profile nodes</Soon>,
   ],
   ["CI", "GitHub Actions", "Self-hosted on your node", <Soon>Any competing runner service</Soon>],
   ["Funding", "GitHub Sponsors", "None built in", <Soon>Bitsocial tips and grants</Soon>],
@@ -387,17 +393,17 @@ const stages = [
   {
     when: "Now",
     title: "Working prototype",
-    text: "Repositories in the browser, peer-to-peer branches with signed updates, browser patches, Bitsocial discussions, headless seeders and Radicle mirror exports.",
+    text: "Repositories in the browser, peer-to-peer branches with signed updates, browser patches, Bitsocial discussions, headless seeders, and live browsing and cloning of any Radicle repository.",
   },
   {
     when: "Next",
     title: "Developer profiles",
-    text: "Profiles as Bitsocial profile nodes: your repositories, contributions and follows, served through public RPC or from your own machine.",
+    text: "Bitsocial accounts and profile nodes, shared with Seedit, are in beta. Next, profiles show your repositories, contributions and follows, served through public RPC or from your own machine.",
   },
   {
     when: "Then",
     title: "Full collaboration on Radicle",
-    text: "Issues, patches and reviews written to Radicle, plus GitHub mirroring so existing projects can join without migrating.",
+    text: "Opening issues, commenting and sending patches to Radicle from the browser. A browser can sign Radicle’s objects but cannot reach its network directly, so this needs a bridge node or your own. Plus GitHub mirroring, so existing projects can join without migrating.",
   },
   {
     when: "Later",
@@ -460,7 +466,11 @@ const questions: [string, ReactNode][] = [
   ],
   [
     "How does GitCommons relate to Radicle?",
-    "Radicle pioneered peer-to-peer Git collaboration, and GitCommons is designed to work with it rather than replace it. GitCommons adds what Radicle leaves out: a browser-first start with nothing to install, and Bitsocial’s communities, profiles and discovery around every project.",
+    "Radicle pioneered peer-to-peer Git collaboration, and GitCommons works with it rather than replacing it. GitCommons reads repositories straight from public Radicle seeds, so you can browse code, issues and patches and copy a repository without installing anything. It adds what Radicle leaves out: Bitsocial’s communities, profiles and discovery around every project.",
+  ],
+  [
+    "Can I use my Seedit account?",
+    "Yes. GitCommons and Seedit use the same Bitsocial account standard and the same default service, so one email and password open the same key and profile in both. The service keeps only an encrypted copy of your key. Download the key to keep access without it. Accounts are in beta.",
   ],
   [
     "Is it ready for my project?",

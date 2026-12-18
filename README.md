@@ -23,7 +23,7 @@ The likely architecture combines a Git-native peer-to-peer code layer with Bitso
 - **Code stays Git.** Repositories replicate peer to peer, Radicle-style, and existing projects can start by mirroring from GitHub.
 
 > [!NOTE]
-> **Prototype.** The default app creates, stores and replicates Git repositories between browsers. Bitsocial powers discussions. A separate optional export supports static snapshots and read-only Radicle records. The larger forge belongs in [Phase 5 of the Bitsocial master plan](https://bitsocial.net/#master-plan-phase-5) and depends on Phase 2 profile nodes plus practical public RPC infrastructure.
+> **Prototype.** The default app creates, stores and replicates Git repositories between browsers, reads any repository on public Radicle seeds and copies it with full history, and signs in with a Bitsocial account shared with Seedit (beta). Bitsocial powers discussions. A separate optional export supports static snapshots. The larger forge belongs in [Phase 5 of the Bitsocial master plan](https://bitsocial.net/#master-plan-phase-5) and depends on Phase 2 profile nodes plus practical public RPC infrastructure.
 
 > [!IMPORTANT]
 > GitCommons is a working name (see [Naming](#naming)). This project is independent and is not affiliated with or endorsed by GitHub, Inc. or the Git project.
@@ -86,7 +86,21 @@ The reader supports complete v2/v3 SHA-1 bundles with one branch, UTF-8 paths, u
 
 ### Use Bitsocial discussions
 
-Open the URL Vite prints. Choose **Open repository → bitsocialnet/5chan → Discussions** for live feedback or **bitsocialnet/seedit → Discussions** for AskSeedit. Use **New discussion** or **Reply** to publish publicly with the Bitsocial account stored in this browser on this origin. Seedit uses its own account. A reachable community peer is needed to read current conversations and accept posts. Review the destination and local account before posting.
+Open the URL Vite prints. Choose **Open repository → bitsocialnet/5chan → Discussions** for live feedback or **bitsocialnet/seedit → Discussions** for AskSeedit. Use **New discussion** or **Reply** to publish publicly with the Bitsocial account stored in this browser on this origin. To post as the same person you are on Seedit, log in with your Bitsocial account first. A reachable community peer is needed to read current conversations and accept posts. Review the destination and local account before posting.
+
+### Browse and copy Radicle repositories
+
+Open **Open repository → Browse Radicle**, or paste a Radicle ID (`rad:z…`) or a radicle.network link into **Open repository**. GitCommons reads files, history, issues, patches, reviews and diffs straight from a public seed's HTTP API, which answers any origin. Pick another seed from the page if one is slow or does not carry the repository.
+
+**Copy into GitCommons** fetches the canonical default branch with its full history over Git smart HTTP (protocol v0) and imports it through the same verifier as a bundle. The copy is signed by a new key in your browser and can be shared with peers like any other repository. The 128 MiB bundle limit applies.
+
+Opening issues, commenting, reviewing and sending patches publish signed objects to the Radicle network. Seeds have had no write API since 2024 and nodes only speak Noise over TCP, so the pages show the matching `rad` command instead. Writing from the browser needs a bridge node or the user's own node.
+
+### Sign in with a Bitsocial account
+
+**Log in** in the header opens the Bitsocial account dialog, the same [BSIP-26](https://github.com/bitsocialnet/BSIPs) flow Seedit uses. One email and password unlock the same account key and profile in both apps. The password derives the login secret and the key that unwraps the account key in the browser (Argon2id), so the service stores only an encrypted copy. Sign-up creates the account's profile node: a BSIP-14 community anchored at the account key, run by the account host and signed locally.
+
+Accounts use `wss://rpc.bitsocialforge.com` by default. Set `VITE_FORGE_RPC_URL` to another host, or to `off` to hide accounts. Sign-up needs the app's hostname on the service's Turnstile widget. The **Account service** field in the dialog selects another BSIP-26 service.
 
 ### Contribute in the browser
 
@@ -113,7 +127,7 @@ The command anonymously fetches each default branch and builds a static site in 
 
 **Download Git bundle** saves a cloneable copy of the selected branch with its full history. Run the displayed command in your download folder. For example, `git clone ./gitcommons.bundle` works with the network disconnected. A bundle is a point-in-time copy. It excludes other refs, Git LFS payloads, submodule repositories, forge records and build dependencies. After cloning, configure a writable remote before pushing.
 
-For a public project already replicated in your Radicle store, run `corepack yarn mirror OWNER/REPO rad:z…` with the real project ID. The label determines the browser route. The exporter reads the repository and collaboration records from the local Radicle node. Update the replica and rebuild to refresh it. Radicle collaboration objects are read-only in the browser. Creating a signed Radicle patch, reviewing it on Radicle and merging it still require a node and the CLI.
+For a public project already replicated in your Radicle store, run `corepack yarn mirror OWNER/REPO rad:z…` with the real project ID. The label determines the browser route. The exporter reads the repository and collaboration records from the local Radicle node. Update the replica and rebuild to refresh it. For live records, use **Browse Radicle** instead. Creating a signed Radicle patch, reviewing it on Radicle and merging it still require a node and the CLI.
 
 ### Connect your repository
 
