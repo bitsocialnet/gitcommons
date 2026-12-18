@@ -2928,9 +2928,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@pkcprotocol/pkc-js@npm:0.0.187":
-  version: 0.0.187
-  resolution: "@pkcprotocol/pkc-js@npm:0.0.187"
+"@pkcprotocol/pkc-js@npm:0.0.190":
+  version: 0.0.190
+  resolution: "@pkcprotocol/pkc-js@npm:0.0.190"
   dependencies:
     "@enhances/with-resolvers": "npm:0.0.5"
     "@helia/bitswap": "npm:4.0.20"
@@ -2998,7 +2998,7 @@ __metadata:
     uuid: "npm:14.0.3"
     ws: "npm:8.23.1"
     zod: "npm:4.6.7"
-  checksum: 10c0/4f8ae05aa3db921e3d1f23e88a6e1ddcccd01110489ef61eaa3a7a6a602f218404988494d135235195cecbd5a8648f80ac81a90276b69f248140fa1ad11cf613
+  checksum: 10c0/6d553affa2e6b79c9fc2c5c6a3b0f8c3ff6e4deba854bdde37c235faed34c800573cbe910fba29df29858e56ebe169206d3a47b8f0600286725a9420db43a79f
   languageName: node
   linkType: hard
 
@@ -5200,6 +5200,7 @@ __metadata:
   dependencies:
     "@bitsocial/bitsocial-react-hooks": "npm:0.8.0"
     "@noble/hashes": "npm:2.0.1"
+    "@pkcprotocol/pkc-js": "npm:0.0.190"
     "@trystero-p2p/torrent": "npm:0.27.0"
     "@types/pako": "npm:1.0.7"
     "@types/react": "npm:19.3.0"
@@ -5209,6 +5210,7 @@ __metadata:
     assert: "npm:2.1.0"
     diff: "npm:^8.0.3"
     dompurify: "npm:3.4.17"
+    hash-wasm: "npm:4.13.0"
     idb: "npm:8.0.3"
     isomorphic-fetch: "npm:3.0.0"
     lucide-react: "npm:0.563.0"
@@ -5339,6 +5341,13 @@ __metadata:
     inherits: "npm:^2.0.4"
     safe-buffer: "npm:^5.2.1"
   checksum: 10c0/6dc185b79bad9b6d525cd132a588e4215380fdc36fec6f7a8a58c5db8e3b642557d02ad9c367f5e476c7c3ad3ccffa3607f308b124e1ed80e3b80a1b254db61e
+  languageName: node
+  linkType: hard
+
+"hash-wasm@npm:4.13.0":
+  version: 4.13.0
+  resolution: "hash-wasm@npm:4.13.0"
+  checksum: 10c0/9dd3e8a360b4c333b5d59bf54d592c496a79b6d7ce25092d5509917e739dd1391fe3a92a22834828c69e87e5e97b4b7dad84e81378a80e92d1ae438d620ad305
   languageName: node
   linkType: hard
 

@@ -22,9 +22,11 @@
   "dependencies": {
     "@bitsocial/bitsocial-react-hooks": "0.8.0",
     "@noble/hashes": "2.0.1",
+    "@pkcprotocol/pkc-js": "0.0.190",
     "@trystero-p2p/torrent": "0.27.0",
     "diff": "^8.0.3",
     "dompurify": "3.4.17",
+    "hash-wasm": "4.13.0",
     "idb": "8.0.3",
     "lucide-react": "0.563.0",
     "marked": "16.4.2",
@@ -48,5 +50,8 @@
     "vite-plugin-node-polyfills": "0.28.0",
     "ws": "8.21.0",
     "yazl": "3.3.1"
+  },
+  "resolutions": {
+    "@pkcprotocol/pkc-js": "0.0.190"
   }
 }
