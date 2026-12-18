@@ -7,23 +7,32 @@ import type { Edit } from "../patch.ts";
 
 const encode = (s: string) => new TextEncoder().encode(s);
 type Kind = "commit" | "tree" | "blob";
+function header(code: number, size: number) {
+  let n = size;
+  const bytes = [(code << 4) | (n & 15)];
+  n >>>= 4;
+  while (n) {
+    bytes[bytes.length - 1] |= 128;
+    bytes.push(n & 127);
+    n >>>= 7;
+  }
+  return new Uint8Array(bytes);
+}
 function builder(copy?: Replica) {
   const added = new Map<string, BlobPart[]>();
   function add(type: Kind, body: Uint8Array) {
     const id = objectId(type, body);
     if (!copy?.index.has(id) && !added.has(id)) {
       const code = { commit: 1, tree: 2, blob: 3 }[type];
-      let n = body.length;
-      const header = [(code << 4) | (n & 15)];
-      n >>>= 4;
-      while (n) {
-        header[header.length - 1] |= 128;
-        header.push(n & 127);
-        n >>>= 7;
-      }
-      added.set(id, [new Uint8Array(header), new Uint8Array(pako.deflate(body))]);
+      added.set(id, [header(code, body.length), new Uint8Array(pako.deflate(body))]);
     }
     return id;
+  }
+  // Reuse a compressed delta as a REF_DELTA record. The base must be in the
+  // saved pack or added earlier. The caller verifies the finished bundle.
+  function addDelta(id: string, base: string, size: number, compressed: Uint8Array<ArrayBuffer>) {
+    if (!copy?.index.has(id) && !added.has(id))
+      added.set(id, [header(7, size), new Uint8Array(hexToBytes(base)), compressed]);
   }
   async function commit(tree: string, name: string, title: string) {
     check(
@@ -74,7 +83,7 @@ function builder(copy?: Replica) {
       { type: "application/octet-stream" },
     );
   }
-  return { add, commit, finish };
+  return { add, addDelta, commit, finish };
 }
 
 export async function createRepository(readme: string, name: string) {
@@ -118,14 +127,26 @@ export async function commitEdit(copy: Replica, edit: Edit, name: string) {
 }
 
 // Native Git may reorder or recompress the pack when exporting another bundle.
+// Keep the saved records, and keep native deltas for new objects so the
+// repacked bundle stays close to the native size. The index lists every
+// base before its dependents.
 export async function repackUpdate(
   copy: Replica,
   bytes: Uint8Array,
   graph: Pick<Replica, "index"> & { head: string },
 ) {
-  const { add, finish } = builder(copy);
+  const { add, addDelta, finish } = builder(copy);
+  const depths = new Map<string, number>();
   for (const [id, entry] of graph.index) {
-    if (!copy.index.has(id)) check(add(entry.type, readObject(bytes, graph.index, id)) === id);
+    if (copy.index.has(id)) continue;
+    const depth = entry.base && (copy.index.get(entry.base)?.depth ?? depths.get(entry.base));
+    if (entry.base && typeof depth === "number" && depth < 50) {
+      addDelta(id, entry.base, entry.rawSize, bytes.slice(entry.start, entry.end));
+      depths.set(id, depth + 1);
+    } else {
+      check(add(entry.type, readObject(bytes, graph.index, id)) === id);
+      depths.set(id, 0);
+    }
   }
   return finish(graph.head);
 }

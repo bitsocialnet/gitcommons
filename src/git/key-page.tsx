@@ -45,6 +45,9 @@ function Password({ confirm = false, restore = false }: { confirm?: boolean; res
 export function BackupKey({ repo }: { repo: string }) {
   const origin = replicas.get(repo)?.replica;
   const [legacy, setLegacy] = useState<boolean>();
+  // A failed lookup leaves legacy unknown, unlike a lookup that found no vault.
+  const [lookupError, setLookupError] = useState("");
+  const [lookup, setLookup] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -53,11 +56,11 @@ export function BackupKey({ repo }: { repo: string }) {
     active.current = true;
     hasVault(repo)
       .then((available) => setLegacy(!available))
-      .catch((e) => setError(message(e)));
+      .catch((e) => setLookupError(message(e)));
     return () => {
       active.current = false;
     };
-  }, [repo]);
+  }, [repo, lookup]);
   if (!origin?.publisher) return <p role="alert">Only a publisher can back up this signing key.</p>;
   async function download(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -141,6 +144,22 @@ export function BackupKey({ repo }: { repo: string }) {
               {busy ? "Encrypting…" : "Download encrypted backup"}
             </button>
           </form>
+        </>
+      )}
+      {lookupError && (
+        <>
+          <p role="alert">{lookupError}</p>
+          <div className="actions">
+            <button
+              className="subtle"
+              onClick={() => {
+                setLookupError("");
+                setLookup((n) => n + 1);
+              }}
+            >
+              Retry
+            </button>
+          </div>
         </>
       )}
       {error && <p role="alert">{error}</p>}

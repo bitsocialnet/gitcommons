@@ -8,11 +8,20 @@ import type { Mirror } from "../types.ts";
 self.onmessage = async ({
   data,
 }: {
-  data: { repo: string; bundle: Blob; invite?: Origin; anchor?: Origin; recovery?: Owner };
+  data: {
+    repo: string;
+    bundle: Blob;
+    invite?: Origin;
+    anchor?: Origin;
+    recovery?: Owner;
+    create?: boolean;
+  };
 }) => {
   try {
-    const { repo, invite, anchor, recovery } = data;
+    const { repo, invite, anchor, recovery, create } = data;
     const { copy, owner, vault } = await state(repo);
+    // save() rejects the write if a copy appears after this read.
+    check(!create || !copy, "This name is already in use on this device. Choose another.");
     const previous = copy?.project.replica;
     const current = previous?.signature ? previous : undefined;
     let origin: Origin | undefined;
@@ -64,7 +73,14 @@ self.onmessage = async ({
           "This update would replace unrelated history.",
         );
         if (current && graph.head === current.head) {
-          self.postMessage({ project: copy.project });
+          // Nothing to save. Report only a snapshot that is still current.
+          const latest = (await state(repo)).copy?.project;
+          check(
+            latest?.replica?.signature === current.signature &&
+              latest.replica.publisher === current.publisher,
+            "This copy changed during verification. Reload and retry.",
+          );
+          self.postMessage({ project: latest, unchanged: true });
           return;
         }
         if (current && !(await preservesRecords(copy.bundle, new Uint8Array(result.bytes)))) {

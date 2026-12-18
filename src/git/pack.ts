@@ -42,7 +42,8 @@ export function bundleHeader(bytes: Uint8Array) {
   );
   if (magic === "# v3 git bundle" && refs[0] === "@object-format=sha1") refs.shift();
   const branch = refs.find((r) => r.slice(41).startsWith("refs/heads/"));
-  const match = branch?.match(/^([0-9a-f]{40}) refs\/heads\/([^\s~^:?*\[\\\x00-\x1f\x7f]+)$/);
+  // Git forbids ASCII space and control characters, not other Unicode whitespace.
+  const match = branch?.match(/^([0-9a-f]{40}) refs\/heads\/([^ ~^:?*\[\\\x00-\x1f\x7f]+)$/);
   check(
     match &&
       refs.length <= 2 &&

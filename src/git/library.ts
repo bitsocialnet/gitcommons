@@ -123,24 +123,42 @@ export async function pin(repo: string, enabled: boolean) {
     db.close();
   }
 }
+// The digest names the bundle bytes. A publisher can sign a newer revision of
+// the same bytes, so the signature and publisher flag identify the record.
 let loaded:
-  | { repo: string; digest: string; publisher?: boolean; copy: Promise<Replica> }
+  | {
+      repo: string;
+      digest: string;
+      signature?: string;
+      publisher?: boolean;
+      copy: Promise<Replica>;
+    }
   | undefined;
 export function getReplica(repo: string) {
-  const { digest, publisher } = replicas.get(repo)?.replica ?? {};
+  const { digest, signature, publisher } = replicas.get(repo)?.replica ?? {};
   if (!digest) throw new Error("Repository is not saved on this device.");
-  if (loaded?.digest !== digest || loaded.repo !== repo || loaded.publisher !== publisher) {
+  if (
+    loaded?.digest !== digest ||
+    loaded.repo !== repo ||
+    loaded.signature !== signature ||
+    loaded.publisher !== publisher
+  ) {
     const copy = database().then(async (db) => {
       try {
         const record = await db.get("copies", repo);
-        if (record?.project.replica?.digest !== digest)
+        const saved = record?.project.replica;
+        if (
+          saved?.digest !== digest ||
+          saved.signature !== signature ||
+          saved.publisher !== publisher
+        )
           throw new Error("The saved copy changed. Reload to open it.");
-        return record;
+        return record!;
       } finally {
         db.close();
       }
     });
-    loaded = { repo, digest, publisher, copy };
+    loaded = { repo, digest, signature, publisher, copy };
     copy.catch(() => {
       if (loaded?.copy === copy) loaded = undefined;
     });

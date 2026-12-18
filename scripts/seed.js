@@ -1,5 +1,5 @@
 // A seeder holds signed public history and the invite secret, never a signing key.
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { RTCPeerConnection } from "node-datachannel/polyfill";
@@ -65,11 +65,16 @@ async function install(bundle, origin, wireBytes) {
     if (current) checkAdvance(current.origin, origin, graph.roots);
     const seed = { bundle, origin };
     const tmp = join(directory, crypto.randomUUID() + ".gcseed");
-    await writeFile(tmp, new Uint8Array(await seedFile(seed).arrayBuffer()), {
-      flag: "wx",
-      mode: 0o600,
-    });
-    await rename(tmp, file);
+    try {
+      await writeFile(tmp, new Uint8Array(await seedFile(seed).arrayBuffer()), {
+        flag: "wx",
+        mode: 0o600,
+      });
+      await rename(tmp, file);
+    } catch (e) {
+      await rm(tmp, { force: true }).catch(() => {});
+      throw e;
+    }
     current = seed;
     console.log("Saved revision " + origin.seq + " (" + wireBytes + " bytes received).");
   } catch (e) {
