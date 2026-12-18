@@ -3,6 +3,9 @@
   "installCommand": "corepack yarn install --immutable",
   "buildCommand": "corepack yarn build",
   "outputDirectory": "dist",
+  "redirects": [
+    { "source": "/:path*", "has": [{ "type": "host", "value": "www.gitcommons.org" }], "destination": "https://gitcommons.org/:path*", "permanent": true }
+  ],
   "headers": [
     { "source": "/mirrors/:owner/:repo/blobs/(.*)", "headers": [
       { "key": "Content-Type", "value": "application/octet-stream" },

@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 import { nodePolyfills } from "vite-plugin-node-polyfills";
+import { SHARE_IMAGE, llmsTxt, robotsTxt, sitemapXml } from "./scripts/seo.js";
 
 export default defineConfig(({ command, isPreview }) => ({
   publicDir: command === "serve" && !isPreview ? ".peer-app" : false,
@@ -32,6 +34,21 @@ export default defineConfig(({ command, isPreview }) => ({
           fileName: "site-assets.json",
           source: JSON.stringify(assets),
         });
+      },
+    },
+    {
+      // Link previews need the share image at a stable absolute URL; crawlers read the rest.
+      name: "gitcommons-seo",
+      apply: "build",
+      generateBundle() {
+        const files = {
+          [SHARE_IMAGE]: readFileSync("design/social/" + SHARE_IMAGE),
+          "robots.txt": robotsTxt(),
+          "sitemap.xml": sitemapXml(new Date().toISOString().slice(0, 10)),
+          "llms.txt": llmsTxt(),
+        };
+        for (const [fileName, source] of Object.entries(files))
+          this.emitFile({ type: "asset", fileName, source });
       },
     },
     nodePolyfills({
