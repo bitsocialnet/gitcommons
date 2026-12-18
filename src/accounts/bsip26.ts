@@ -1,5 +1,7 @@
 // BSIP-26 at bitsocialnet/BSIPs@173fe80. Keep this browser module and the official
 // vectors in sync across Seedit, Bitsocial Forum, GitCommons and the Forge dashboard.
+// bsip26-vectors.json is assets/bsip-26/account-vectors.json from that commit; the
+// assets/verify-vectors.mjs it mentions is the verifier in that repository, not in this one.
 // Copied from Seedit master (src/lib/bsip26.ts). Differences: .ts import extensions, and
 // AccountError declares its field so Node can run the tests by stripping types.
 import unicode from './bsip26-unicode.json' with { type: 'json' };

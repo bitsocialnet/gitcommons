@@ -40,7 +40,14 @@ function OwnProfile() {
             : "Not created yet"}
         </dd>
       </dl>
-      {!hosting.profile && (
+      {!hosting.profile && !hosting.signedIn?.service.node && (
+        <p>
+          {accountsAvailable()
+            ? "This account service does not host profiles. Log in with a service that does, such as the default one, to create your profile."
+            : "Bitsocial accounts are turned off in this build, so a profile cannot be created here."}
+        </p>
+      )}
+      {!hosting.profile && hosting.signedIn?.service.node && accountsAvailable() && (
         <>
           <p>
             Your profile is a Bitsocial community anchored at your account key. The account service
@@ -103,6 +110,8 @@ export function Profile({ address }: { address: string }) {
               </li>
             ))}
           </ul>
+        ) : feed.communityKeysWithUnavailableSort.length ? (
+          <p className="notice">This profile does not publish a newest-first feed. Open it in Seedit to read its posts.</p>
         ) : (
           <p role="status" className="notice">
             {community.firstLoadFailed
