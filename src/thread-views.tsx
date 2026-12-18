@@ -1,9 +1,11 @@
+import type { Config, Resolution as Release } from "./types.ts";
 import React from "react";
 import { ArrowUpRight, MessageCircle, MessagesSquare, RefreshCw } from "lucide-react";
-import { safeLink } from "./comments.js";
-import { seeditUrl } from "./project.js";
+import { safeLink } from "./comments.ts";
+import { mirrorHref, hasProject, seeditUrl } from "./project.ts";
 
-const date = (seconds) =>
+import type { Post } from "./comments.ts";
+const date = (seconds: number) =>
   seconds
     ? new Date(seconds * 1000).toLocaleDateString(undefined, {
         month: "short",
@@ -11,16 +13,29 @@ const date = (seconds) =>
         year: "numeric",
       })
     : "";
-const authorName = (value) =>
+const authorName = (value?: string | null) =>
   !value
     ? "Anonymous"
     : /^12D3KooW/.test(value)
       ? value.slice(0, 8) + "…" + value.slice(-5)
       : value;
-const discussionTitle = (post) =>
+const discussionTitle = (post: Post) =>
   post.title || post.content?.slice(0, 110) || "Untitled discussion";
 
-export function Topics({ repo, address, posts, more, nextLabel = "More discussions" }) {
+export function Topics({
+  resolutions,
+  repo,
+  address,
+  posts,
+  more,
+  nextLabel = "More discussions",
+}: Pick<Config, "resolutions"> & {
+  repo: string;
+  address: string;
+  posts: Post[];
+  more: (() => void) | null;
+  nextLabel?: string;
+}) {
   return (
     <>
       {posts.length ? (
@@ -33,6 +48,12 @@ export function Topics({ repo, address, posts, more, nextLabel = "More discussio
                   <strong>{discussionTitle(post)}</strong>
                   <small>
                     {authorName(post.author)} <span>·</span> {date(post.timestamp)}
+                    {resolutions?.[post.cid] && (
+                      <strong className="shipped">
+                        {" "}
+                        · Shipped in {resolutions[post.cid].release}
+                      </strong>
+                    )}
                   </small>
                 </span>
                 <span className="replies-count" aria-label={(post.replyCount || 0) + " replies"}>
@@ -54,7 +75,12 @@ export function Topics({ repo, address, posts, more, nextLabel = "More discussio
     </>
   );
 }
-function Body({ comment }) {
+function Body({ comment, repo }: { comment: Post; repo: string }) {
+  const link = comment.content?.split("\n").at(-1);
+  const patch =
+    hasProject(repo) &&
+    link?.startsWith("#/" + repo + "/patches/share/") &&
+    /^[A-Za-z0-9_-]{1,32000}$/.test(link.slice(("#/" + repo + "/patches/share/").length));
   const href = safeLink(comment.link);
   return (
     <>
@@ -62,7 +88,16 @@ function Body({ comment }) {
         <p className="muted">This contribution is unavailable.</p>
       ) : (
         <>
-          {comment.content && <p className="post-text">{comment.content}</p>}
+          {patch ? (
+            <>
+              <p className="post-text">{comment.content?.slice(0, -link!.length)}</p>
+              <a href={link} className="primary">
+                Review patch
+              </a>
+            </>
+          ) : (
+            comment.content && <p className="post-text">{comment.content}</p>
+          )}
           {href && (
             <a className="body-link" href={href} target="_blank" rel="noreferrer">
               {href}
@@ -73,18 +108,55 @@ function Body({ comment }) {
     </>
   );
 }
-export function Thread({ post, replies, more, refresh, nestedPagesMissing }) {
+function Resolution({ repo, resolution }: { repo: string; resolution: Release }) {
+  const { commit, release, releaseCommit } = resolution;
+  const link = (sha: string) =>
+    hasProject(repo)
+      ? mirrorHref(repo, "history", sha)
+      : "https://github.com/" + repo + "/commit/" + sha;
+  return (
+    <div className="resolution">
+      <strong>
+        Shipped in <a href={link(releaseCommit)}>{release}</a>
+      </strong>
+      <a href={link(commit)}>
+        Implementation · <code>{commit.slice(0, 8)}</code> →
+      </a>
+    </div>
+  );
+}
+
+export function Thread({
+  repo,
+  resolution,
+  composer,
+  post,
+  replies,
+  more,
+  refresh,
+  nestedPagesMissing,
+}: {
+  repo: string;
+  resolution?: Release;
+  composer: React.ReactNode;
+  post: Post;
+  replies: Post[];
+  more: (() => void) | null;
+  refresh: () => void;
+  nestedPagesMissing: boolean;
+}) {
   return (
     <article className="thread">
       <h2>{discussionTitle(post)}</h2>
       <p className="byline">
         {authorName(post.author)} <span>·</span> {date(post.timestamp)}
       </p>
-      <Body comment={post} />
+      <Body repo={repo} comment={post} />
+      {resolution && !post.hidden && <Resolution repo={repo} resolution={resolution} />}
       <div className="thread-actions">
         {!post.hidden && (
           <a
-            className="primary"
+            className="subtle"
             href={seeditUrl(post.community, post.cid)}
             target="_blank"
             rel="noreferrer"
@@ -98,6 +170,7 @@ export function Thread({ post, replies, more, refresh, nestedPagesMissing }) {
           </button>
         )}
       </div>
+      {composer}
       <h3>Replies</h3>
       {replies.length ? (
         <ol className="reply-list">
@@ -107,7 +180,7 @@ export function Thread({ post, replies, more, refresh, nestedPagesMissing }) {
                 <strong>{authorName(reply.author)}</strong> <span>·</span> {date(reply.timestamp)}
                 {reply.depth > 1 && <small> · Nested reply</small>}
               </div>
-              <Body comment={reply} />
+              <Body repo={repo} comment={reply} />
             </li>
           ))}
         </ol>

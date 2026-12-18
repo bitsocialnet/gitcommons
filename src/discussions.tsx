@@ -1,10 +1,19 @@
+import type { Route, Config } from "./types.ts";
 import React, { lazy, Suspense } from "react";
 import { ArrowLeft } from "lucide-react";
-import { seeditUrl } from "./project.js";
+import { seeditUrl } from "./project.ts";
 
-const PeerReader = lazy(() => import("./peers.jsx"));
+const PeerReader = lazy(() => import("./peers.tsx"));
 
-export default function Discussions({ repo, config, route }) {
+export default function Discussions({
+  repo,
+  config,
+  route,
+}: {
+  repo: string;
+  config: Config;
+  route: Route;
+}) {
   const { community } = config;
   if (route.address && route.address !== community)
     return (
@@ -28,7 +37,13 @@ export default function Discussions({ repo, config, route }) {
         <small>Via Bitsocial peers</small>
       </div>
       <Suspense fallback={<p className="notice">Opening the peer reader…</p>}>
-        <PeerReader key={route.cid || community} repo={repo} address={community} cid={route.cid} />
+        <PeerReader
+          resolutions={config.resolutions}
+          key={route.cid || community}
+          repo={repo}
+          address={community}
+          cid={route.cid}
+        />
       </Suspense>
     </>
   );

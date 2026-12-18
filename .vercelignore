@@ -6,3 +6,8 @@ node_modules/
 .yarn/
 dist/
 .env*
+dist-demo/
+.gitcommons-build-*/
+.peer-app/
+*.gcseed
+*.gckey

@@ -1,0 +1,699 @@
+import type { Config, Route, Mirror, Resource, Meta, Latest } from "./types.ts";
+import React, { Component, useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  ArrowUpRight,
+  BookOpen,
+  ChevronRight,
+  Code2,
+  CircleDot,
+  GitPullRequest,
+  Download,
+  Copy,
+  ExternalLink,
+  FolderGit2,
+  GitBranch,
+  GitCommitHorizontal,
+  Github,
+  Globe2,
+  Files,
+  History,
+  MessagesSquare,
+  Network,
+  Search,
+  X,
+} from "lucide-react";
+import { Settings, Theme } from "./settings.tsx";
+import { Home } from "./home.tsx";
+import darkBrand from "../design/logo/gitcommons-logo-on-dark.svg";
+import brand from "../design/logo/gitcommons-logo-on-light.svg";
+import tree from "../design/logo/gitcommons-mark-on-dark.svg";
+import {
+  examples,
+  isRepo,
+  loadCommit,
+  loadManifest,
+  loadRepo,
+  mirrors,
+  projects,
+  hasProject,
+  replicas,
+  mirrorHref,
+  parseRoute,
+  seeditUrl,
+} from "./project.ts";
+import { Notice, useResource } from "./resource.tsx";
+import { resume, useSession } from "./git/pins.ts";
+import { remember } from "./git/library.ts";
+import { loadMirrorProject } from "./snapshot.ts";
+import { MirrorBrowser, DownloadGit } from "./mirror.tsx";
+import Readme from "./readme.tsx";
+import Discussions from "./discussions.tsx";
+import Collaboration from "./collaboration.tsx";
+import { Review } from "./contribute.tsx";
+import "./style.css";
+
+const PeerPage = React.lazy(() => import("./git/peer-page.tsx"));
+const projectHref = (repo: string, tab = hasProject(repo) ? "files" : "discussions") =>
+  "#/" + repo + "/" + tab;
+function displayName(name: string) {
+  if (name === "gitcommons") return "GitCommons";
+  return name === "seedit" ? "Seedit" : name;
+}
+function OpenRepo({ dialog }: { dialog: React.RefObject<HTMLDialogElement | null> }) {
+  const [error, setError] = useState("");
+  const open = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const value = String(new FormData(e.currentTarget).get("repository"))
+      .trim()
+      .replace(/^https:\/\/github\.com\//i, "")
+      .replace(/\/$/, "")
+      .replace(/\.git$/i, "");
+    if (value.includes("#/receive/")) {
+      location.hash = value.slice(value.indexOf("#/receive/"));
+      dialog.current?.close();
+      return;
+    }
+    if (!isRepo(value)) {
+      setError("Enter owner/repo or a GitCommons invite.");
+      return;
+    }
+    location.hash = projectHref(value.toLowerCase());
+    dialog.current?.close();
+  };
+  return (
+    <dialog
+      ref={dialog}
+      onClose={() => {
+        setError("");
+        dialog.current?.querySelector("form")?.reset();
+      }}
+      aria-labelledby="open-title"
+    >
+      <div className="dialog-title">
+        <h2 id="open-title">Open a repository</h2>
+        <button className="icon" aria-label="Close" onClick={() => dialog.current?.close()}>
+          <X size={20} />
+        </button>
+      </div>
+      <form onSubmit={open}>
+        <label htmlFor="repo">Repository name or peer invite</label>
+        <div className="form-row">
+          <input
+            id="repo"
+            name="repository"
+            placeholder="owner/repo"
+            required
+            autoCapitalize="off"
+            spellCheck="false"
+          />
+          <button className="primary">Open</button>
+        </div>
+        {error && <p role="alert">{error}</p>}
+      </form>
+      <div className="actions" onClick={() => dialog.current?.close()}>
+        <a href="#/new">Create</a>
+        <a href="#/import">Import bundle</a>
+        <a href="#/join">Get from a peer</a>
+        <a href="#/recover">Restore signing key</a>
+      </div>
+      <h3 className="saved-heading">Repositories</h3>
+      {[...new Set([...projects(), ...Object.keys(examples)])].map((repo) => (
+        <a
+          key={repo}
+          className="example"
+          href={projectHref(repo)}
+          onClick={() => dialog.current?.close()}
+        >
+          <FolderGit2 size={18} />
+          {repo}
+          <span className="mirror-badge">
+            {replicas.has(repo) ? "On device" : mirrors.includes(repo) ? "Mirror" : "Community"}
+          </span>
+          <ChevronRight size={16} />
+        </a>
+      ))}
+    </dialog>
+  );
+}
+function Onboarding({ repo }: { repo: string }) {
+  const link = location.origin + location.pathname + projectHref(repo, "discussions");
+  return (
+    <div className="onboard">
+      <h2>Connect a discussion community</h2>
+      {repo === "bitsocialnet/gitcommons" && (
+        <p>
+          GitCommons has no linked community yet. Try{" "}
+          <a href={projectHref("bitsocialnet/5chan", "discussions")}>5chan Feedback</a> or{" "}
+          <a href={projectHref("bitsocialnet/seedit", "discussions")}>AskSeedit</a> to read or join
+          a live project discussion.
+        </p>
+      )}
+      <p>
+        Add <code>gitcommons.json</code> to the root of this repository’s default branch. Use the
+        address of the Bitsocial community you want contributors to visit.
+      </p>
+      <pre>{JSON.stringify({ community: "your-project.bso" }, null, 2)}</pre>
+      <p>Then add this link to your README.</p>
+      <pre>{"[Discuss on GitCommons](" + link + ")"}</pre>
+    </div>
+  );
+}
+function Clone({ mirror, repo }: { mirror: Mirror; repo: string }) {
+  const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const name = repo.split("/")[1] + ".bundle";
+  const command = "git clone ./" + name;
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(command);
+      setFailed(false);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setFailed(true);
+    }
+  }
+  return (
+    <section id="clone" className="clone">
+      <h2>
+        <GitBranch size={18} /> Clone without GitHub
+      </h2>
+      <DownloadGit repo={repo} head={mirror.head.sha} name={name}>
+        <Download size={16} /> Download Git bundle
+      </DownloadGit>
+      {mirror.rid && !mirror.demo && (
+        <p>
+          <code>rad clone {mirror.rid}</code>
+        </p>
+      )}
+      <p>
+        Full history of <code>{mirror.defaultBranch}</code>. Run in the download folder.
+      </p>
+      <div className="command">
+        <code>{command}</code>
+        <button onClick={copy} aria-label="Copy clone command">
+          {copied ? "Copied" : <Copy size={15} />}
+        </button>
+      </div>
+      {failed && <small role="status">Select the command to copy it manually.</small>}
+    </section>
+  );
+}
+
+type Details = { commit: Resource<Latest>; config?: Config | null; mirror?: Mirror };
+function Sidebar({ repo, meta, commit, config, mirror }: Details & { repo: string; meta?: Meta }) {
+  const c = commit.data;
+  return (
+    <aside>
+      {mirror && <Clone repo={repo} mirror={mirror} />}
+      <section>
+        <h2>
+          <GitCommitHorizontal size={19} />{" "}
+          {mirror?.replica
+            ? "Local head"
+            : mirror
+              ? "Mirror head"
+              : c?.cachedAt
+                ? "Last known commit"
+                : "Latest commit"}
+        </h2>
+        {c ? (
+          <>
+            <a className="commit-message" href={c.html_url}>
+              {c.commit.message.split("\n")[0]}
+            </a>
+            <div className="commit-info">
+              <a href={c.html_url}>
+                <code>{c.sha.slice(0, 8)}</code>
+              </a>
+              <span>
+                {new Date(c.commit.committer.date).toLocaleDateString(undefined, {
+                  month: "short",
+                  day: "numeric",
+                })}
+              </span>
+            </div>
+            <p className="commit-author">{c.commit.author.name}</p>
+            {c.cachedAt && (
+              <small className="cached">
+                Checked {new Date(c.cachedAt).toLocaleDateString()}.{" "}
+                {!commit.error && (
+                  <button onClick={commit.retry} disabled={commit.loading}>
+                    {commit.loading ? "Checking…" : "Check again"}
+                  </button>
+                )}
+              </small>
+            )}
+          </>
+        ) : (
+          <Notice resource={commit} loading="Loading latest commit…" />
+        )}
+        {c && commit.error && <Notice resource={commit} />}
+      </section>
+      {(!mirror?.replica || config) && (
+        <section>
+          <h2>
+            <Network size={18} /> Project links
+          </h2>
+          {!mirror?.replica && (
+            <a className="resource-link" href={"https://github.com/" + repo}>
+              <Github size={16} /> Source on GitHub <ArrowUpRight size={14} />
+            </a>
+          )}
+          {meta?.homepage && /^https?:\/\//i.test(meta.homepage) && (
+            <a className="resource-link" href={meta.homepage}>
+              <Globe2 size={16} /> Project website <ArrowUpRight size={14} />
+            </a>
+          )}
+          {config && (
+            <>
+              <a className="resource-link" href={seeditUrl(config.community)}>
+                <MessagesSquare size={16} /> Community on Seedit <ArrowUpRight size={14} />
+              </a>
+              <div className="address">
+                <code>{config.community}</code>
+                <small>
+                  {config.offline
+                    ? "Bundled example · GitHub unreachable"
+                    : config.example
+                      ? "Example community connection"
+                      : "From this repository’s gitcommons.json"}
+                </small>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+    </aside>
+  );
+}
+class ReaderBoundary extends Component<React.PropsWithChildren> {
+  state = { error: false };
+  static getDerivedStateFromError() {
+    return { error: true };
+  }
+  render() {
+    return this.state.error ? (
+      <p role="alert" className="notice">
+        The reader could not open.{" "}
+        <button onClick={() => this.setState({ error: false })}>Retry reader</button>
+      </p>
+    ) : (
+      this.props.children
+    );
+  }
+}
+const tabTitles = {
+  files: "Files",
+  issues: "Issues",
+  patches: "Patches",
+  history: "History",
+  discussions: "Discussions",
+  readme: "README",
+};
+function ProjectLayout({
+  route,
+  info,
+  commit,
+  config,
+  mirror,
+  children,
+}: Details & { route: Route; info: Resource<Meta>; children: React.ReactNode }) {
+  const { repo, tab } = route;
+  const session = useSession(repo);
+  const [owner, name] = repo.split("/");
+  const meta = info.data;
+  useEffect(() => {
+    document.title = displayName(name) + " · " + tabTitles[tab] + " · GitCommons";
+  }, [name, tab]);
+  return (
+    <main className="workspace">
+      <header className="project-head">
+        <div className="hero">
+          <img className="tree" alt="" src={tree} />
+          <div className="hero-content">
+            <a className="owner" href={mirror ? mirrorHref(repo) : "https://github.com/" + owner}>
+              <FolderGit2 size={16} />
+              {owner}
+            </a>
+            <h1>{displayName(meta?.name || name)}</h1>
+            {meta?.description && <p>{meta.description}</p>}
+            {info.error && tab !== "files" && tab !== "history" && <Notice resource={info} />}
+          </div>
+        </div>
+        <div className="project-meta">
+          {meta?.default_branch && (
+            <span>
+              <GitBranch size={15} />
+              {meta.default_branch}
+            </span>
+          )}
+          {meta?.language && (
+            <span>
+              <Code2 size={15} />
+              {meta.language}
+            </span>
+          )}
+          {meta?.license && (
+            <span>
+              {meta.license.spdx_id === "NOASSERTION" ? meta.license.name : meta.license.spdx_id}
+            </span>
+          )}
+          {meta?.cachedAt && <small title={"Last checked " + meta.cachedAt}>Cached details</small>}
+          {mirror && (
+            <button
+              className="mobile-clone"
+              onClick={() => document.getElementById("clone")?.scrollIntoView({ block: "center" })}
+            >
+              <Download size={14} /> Clone
+            </button>
+          )}
+          {mirror ? (
+            <span className="source-label">
+              <Network size={14} />{" "}
+              {mirror.replica
+                ? "Saved on device"
+                : mirror.demo
+                  ? "Local Radicle demo"
+                  : mirror.rid
+                    ? "Radicle snapshot"
+                    : "Git mirror"}
+            </span>
+          ) : (
+            <a href={"https://github.com/" + repo}>
+              GitHub <ArrowUpRight size={14} />
+            </a>
+          )}
+        </div>
+      </header>
+      {mirror?.replica && (
+        <div className="peer-bar">
+          <span>
+            <GitBranch size={16} /> {mirror.replica.count}{" "}
+            {mirror.replica.count === 1 ? "commit" : "commits"} ·{" "}
+            <code>{mirror.head.sha.slice(0, 8)}</code>
+            {mirror.replica.signature && (
+              <>
+                {" "}
+                · {mirror.replica.publisher ? "Publisher" : "Following"} · v{mirror.replica.seq} ·{" "}
+                <code title={mirror.replica.publicKey}>
+                  {mirror.replica.publicKey.slice(0, 12)}
+                </code>
+              </>
+            )}
+          </span>
+          {session && (
+            <small role="status">
+              {session.status} · {session.peers} connected{" "}
+              {session.seed && session.seed.origin.seq > mirror.replica.seq && (
+                <button className="subtle" onClick={() => location.reload()}>
+                  Reload latest
+                </button>
+              )}
+            </small>
+          )}
+          <div className="actions">
+            {mirror.replica.publisher && (
+              <a className="subtle" href={"#/backup/" + repo}>
+                Back up signing key
+              </a>
+            )}
+            <a className="primary" href={"#/seed/" + repo}>
+              <Network size={16} /> Share with peers
+            </a>
+          </div>
+        </div>
+      )}
+      {mirror?.demo && (
+        <p className="offline demo-note">
+          <strong>Peer demo</strong> · Two local Radicle peers opened an issue, reviewed a patch and
+          merged it. <a href={projectHref(repo, "issues")}>See the issue →</a>
+        </p>
+      )}
+      <div className="columns">
+        <div className="reader">
+          <nav className="tabs" aria-label="Project">
+            {hasProject(repo) && (
+              <>
+                <a href={mirrorHref(repo)} aria-current={tab === "files" ? "page" : undefined}>
+                  <Files size={17} />
+                  Files
+                </a>
+                <a
+                  href={mirrorHref(repo, "history")}
+                  aria-current={tab === "history" ? "page" : undefined}
+                >
+                  <History size={17} />
+                  History
+                </a>
+              </>
+            )}
+            {mirror?.rid && (
+              <>
+                <a
+                  href={projectHref(repo, "issues")}
+                  aria-current={tab === "issues" ? "page" : undefined}
+                >
+                  <CircleDot size={16} /> Issues
+                </a>
+              </>
+            )}
+            {mirror && (
+              <a
+                href={projectHref(repo, "patches")}
+                aria-current={tab === "patches" ? "page" : undefined}
+              >
+                <GitPullRequest size={16} /> Patches
+              </a>
+            )}
+            <a
+              href={projectHref(repo, "discussions")}
+              aria-current={tab === "discussions" ? "page" : undefined}
+            >
+              <MessagesSquare size={18} />
+              Discussions
+            </a>
+            <a
+              href={projectHref(repo, "readme")}
+              aria-current={tab === "readme" ? "page" : undefined}
+            >
+              <BookOpen size={17} />
+              README
+            </a>
+          </nav>
+          <ReaderBoundary key={repo + "/" + tab + "/" + (route.cid || "")}>
+            {children}
+          </ReaderBoundary>
+        </div>
+        <Sidebar repo={repo} meta={meta} commit={commit} config={config} mirror={mirror} />
+      </div>
+    </main>
+  );
+}
+function RemoteProject({ route }: { route: Route }) {
+  const { repo, tab } = route;
+  const info = useResource(loadRepo, repo);
+  const commit = useResource(loadCommit, repo);
+  const manifest = useResource(loadManifest, repo);
+  return (
+    <ProjectLayout route={route} info={info} commit={commit} config={manifest.data}>
+      {manifest.data?.offline && tab === "discussions" && (
+        <p className="offline" role="status">
+          Using the bundled community connection for {manifest.data.community}. GitHub is
+          unreachable.
+        </p>
+      )}
+      {tab === "readme" ? (
+        <Readme repo={repo} branch={info.data?.default_branch} />
+      ) : manifest.loading || manifest.error ? (
+        <Notice resource={manifest} loading="Looking up the project community…" />
+      ) : manifest.data ? (
+        <Discussions repo={repo} config={manifest.data} route={route} />
+      ) : (
+        <Onboarding repo={repo} />
+      )}
+    </ProjectLayout>
+  );
+}
+function LocalProject({ route }: { route: Route }) {
+  const project = useResource(loadMirrorProject, route.repo);
+  const mirror = project.data;
+  const head = mirror?.head;
+  const example = examples[route.repo];
+  const config = mirror?.config || (example && { ...example, example: true });
+  const info = {
+    ...project,
+    data: mirror && {
+      name: mirror.name,
+      description: mirror.description,
+      default_branch: mirror.defaultBranch,
+    },
+  };
+  const commit = {
+    ...project,
+    data: head && {
+      sha: head.sha,
+      html_url: mirrorHref(route.repo, "files", head.sha),
+      commit: {
+        message: head.subject,
+        committer: { date: head.date },
+        author: { name: head.author },
+      },
+    },
+  };
+  return (
+    <ProjectLayout route={route} info={info} commit={commit} mirror={mirror} config={config}>
+      {!mirror || project.error ? (
+        <Notice resource={project} loading="Opening the published snapshot…" />
+      ) : route.share ? (
+        <Review key={route.share} repo={route.repo} token={route.share} />
+      ) : route.tab === "issues" || route.tab === "patches" ? (
+        <>
+          {route.tab === "patches" && !route.id && (
+            <p className="notice">
+              To propose a patch, <a href={mirrorHref(route.repo)}>choose a text file</a> and select{" "}
+              <strong>Edit file</strong>.{" "}
+              {config && (
+                <>
+                  Community proposals appear in{" "}
+                  <a href={projectHref(route.repo, "discussions")}>Discussions</a>.
+                </>
+              )}
+            </p>
+          )}
+          <Collaboration route={route} mirror={mirror} />
+        </>
+      ) : route.tab === "readme" ? (
+        <Readme repo={route.repo} mirror={mirror} />
+      ) : route.tab === "discussions" ? (
+        config ? (
+          <Discussions repo={route.repo} config={config} route={route} />
+        ) : (
+          <Onboarding repo={route.repo} />
+        )
+      ) : (
+        <MirrorBrowser community={config?.community} route={route} project={project} />
+      )}
+    </ProjectLayout>
+  );
+}
+function Project({ route }: { route: Route }) {
+  if (!mirrors.length && !replicas.has(route.repo) && !examples[route.repo])
+    return (
+      <main className="peer-page">
+        <h1>Get a copy of {route.repo}</h1>
+        <p>
+          Ask a seeder for a GitCommons invite or import a Git bundle. Names alone do not identify a
+          trusted copy.
+        </p>
+        <div className="actions">
+          <a className="primary" href="#/join">
+            Get from a peer
+          </a>
+          <a className="subtle" href="#/import">
+            Import bundle
+          </a>
+        </div>
+      </main>
+    );
+  return hasProject(route.repo) ? <LocalProject route={route} /> : <RemoteProject route={route} />;
+}
+function App() {
+  const [hash, setHash] = useState(location.hash);
+  const home = ["", "#", "#/"].includes(hash);
+  const peerPage =
+    ["#/new", "#/import", "#/join", "#/recover"].includes(hash) ||
+    hash.startsWith("#/receive/") ||
+    /^#\/(?:seed|backup)\/[^/]+\/[^/]+$/.test(hash);
+  const route = parseRoute(hash);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const navigate = () => {
+      setHash(location.hash);
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener("hashchange", navigate);
+    return () => window.removeEventListener("hashchange", navigate);
+  }, []);
+  return (
+    <>
+      <header className="mast">
+        <div>
+          <a href="#/" className="brand" aria-label="GitCommons home">
+            <img className="light-logo" src={brand} alt="GitCommons" />
+            <img className="dark-logo" src={darkBrand} alt="GitCommons" />
+          </a>
+          {home && (
+            <nav className="home-nav">
+              {[
+                ["repositories", "Repositories"],
+                ["about", "How it works"],
+              ].map(([id, label]) => (
+                <button key={id} onClick={() => document.getElementById(id)?.scrollIntoView()}>
+                  {label}
+                </button>
+              ))}
+            </nav>
+          )}
+          <div className="tools">
+            <button
+              className="open"
+              aria-label="Open repository"
+              onClick={() => dialog.current?.showModal()}
+            >
+              <Search size={16} /> <span>Open repository</span>
+            </button>
+            <Theme />
+            <ReaderBoundary>
+              <Settings />
+            </ReaderBoundary>
+          </div>
+        </div>
+      </header>
+      {document.documentElement.dataset.storageError && (
+        <p role="alert" className="notice">
+          Browser storage unavailable. Enable IndexedDB to save and share Git repositories.
+        </p>
+      )}
+      {peerPage ? (
+        <ReaderBoundary key={hash}>
+          <React.Suspense fallback={<p className="notice">Opening Git tools…</p>}>
+            <PeerPage hash={hash} />
+          </React.Suspense>
+        </ReaderBoundary>
+      ) : home ? (
+        <Home open={() => dialog.current?.showModal()} />
+      ) : route ? (
+        <Project
+          route={route}
+          key={route.repo + (replicas.get(route.repo)?.replica?.digest ?? "")}
+        />
+      ) : (
+        <main className="workspace onboard">
+          <h1>Page not found</h1>
+          <a href="#/">Open GitCommons</a>
+        </main>
+      )}
+      <footer>
+        <span>GitCommons</span>
+        <a href="https://github.com/bitsocialnet/gitcommons">
+          Project source <ExternalLink size={12} />
+        </a>
+      </footer>
+      <OpenRepo dialog={dialog} />
+    </>
+  );
+}
+remember()
+  .then(resume)
+  .catch(() => {
+    document.documentElement.dataset.storageError = "true";
+  })
+  .finally(() =>
+    createRoot(document.getElementById("root")!).render(
+      <React.StrictMode>
+        <App />
+      </React.StrictMode>,
+    ),
+  );

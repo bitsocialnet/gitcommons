@@ -1,3 +1,4 @@
+import type { Config } from "./types.ts";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   useCommunity,
@@ -12,11 +13,17 @@ import {
   doesCommentMatchCommunityRef,
   doesReplyMatchParentCommunity,
 } from "@bitsocial/bitsocial-react-hooks/dist/lib/community-ref.js";
-import { fromPeer, isProjectPost, isProjectReply } from "./comments.js";
-import { Thread, Topics } from "./thread-views.jsx";
-import { seeditUrl } from "./project.js";
+import { fromPeer, isProjectPost, isProjectReply } from "./comments.ts";
+import Composer from "./composer.tsx";
+import { Thread, Topics } from "./thread-views.tsx";
+import { seeditUrl } from "./project.ts";
 
-function PeerTopics({ repo, address, identifier, community }) {
+type PeerProps = Pick<Config, "resolutions"> & { repo: string; address: string; cid?: string };
+type FeedProps = PeerProps & {
+  identifier: { name: string } | { publicKey: string };
+  community: ReturnType<typeof useCommunity>;
+};
+function PeerTopics({ resolutions, repo, address, identifier, community }: FeedProps) {
   const communities = useMemo(() => [identifier], [identifier]);
   const feed = useFeed({ communities, sortType: "new", postsPerPage: 20 });
   const rows = feed.updatedFeed.length ? feed.updatedFeed : feed.feed;
@@ -45,6 +52,7 @@ function PeerTopics({ repo, address, identifier, community }) {
     .filter((p) => isProjectPost(p, address) && !p.hidden);
   return (
     <Topics
+      resolutions={resolutions}
       repo={repo}
       address={address}
       posts={posts}
@@ -52,7 +60,14 @@ function PeerTopics({ repo, address, identifier, community }) {
     />
   );
 }
-function PeerThread({ address, identifier, community, cid }) {
+function PeerThread({
+  resolutions,
+  repo,
+  address,
+  identifier,
+  community,
+  cid,
+}: FeedProps & { cid: string }) {
   const comment = useComment({ community: identifier, commentCid: cid });
   const belongs = comment.timestamp && doesCommentMatchCommunityRef(comment, identifier, community);
   const flatSort =
@@ -112,6 +127,14 @@ function PeerThread({ address, identifier, community, cid }) {
         </p>
       )}
       <Thread
+        repo={repo}
+        resolution={resolutions?.[post.cid]}
+        composer={
+          !post.hidden &&
+          !post.locked && (
+            <Composer repo={repo} address={address} parent={post.cid} refresh={refresh} />
+          )
+        }
         post={post}
         replies={replies}
         nestedPagesMissing={!flatSort && replies.some((reply) => reply.hasUnloadedReplies)}
@@ -121,15 +144,31 @@ function PeerThread({ address, identifier, community, cid }) {
     </>
   );
 }
-export default function PeerReader({ repo, address, cid }) {
+export default function PeerReader({ resolutions, repo, address, cid }: PeerProps) {
   const identifier = useMemo(
     () => (address.includes(".") ? { name: address } : { publicKey: address }),
     [address],
   );
   const community = useCommunity({ community: identifier });
   return cid ? (
-    <PeerThread address={address} identifier={identifier} community={community} cid={cid} />
+    <PeerThread
+      resolutions={resolutions}
+      repo={repo}
+      address={address}
+      identifier={identifier}
+      community={community}
+      cid={cid}
+    />
   ) : (
-    <PeerTopics repo={repo} address={address} identifier={identifier} community={community} />
+    <>
+      <Composer repo={repo} address={address} />
+      <PeerTopics
+        resolutions={resolutions}
+        repo={repo}
+        address={address}
+        identifier={identifier}
+        community={community}
+      />
+    </>
   );
 }

@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { parseManifest } from "../src/project.ts";
 import snapshot from "../snapshot.json" with { type: "json" };
 
 // Git hooks may export repository-local variables that override even an explicit -C.
@@ -21,10 +22,14 @@ const repositoryVariables = new Set(
 repositoryVariables.add("GIT_NAMESPACE");
 const objectFolders = ["trees", "commits", "blobs", "history"];
 
-function git(repository, ...args) {
+export function git(repository, ...args) {
+  return runGit(repository, args);
+}
+function runGit(repository, args, input) {
   return execFileSync("git", ["--no-replace-objects", "-C", repository, ...args], {
     maxBuffer: 64 * 1024 * 1024,
-    stdio: ["ignore", "pipe", "pipe"],
+    input,
+    stdio: ["pipe", "pipe", "pipe"],
     env: {
       ...Object.fromEntries(
         Object.entries(process.env).filter(([key]) => !repositoryVariables.has(key)),
@@ -42,6 +47,25 @@ function fields(bytes) {
   return text ? text.replace(/\0$/, "").split("\0") : [];
 }
 
+// Give Git only the selected public branch. Never create or modify refs in the source.
+function bundle(repository, branch, sha, directory) {
+  const bare = path.join(directory, "..", "bundle.git");
+  const ref = "refs/heads/" + branch;
+  git(repository, "check-ref-format", ref);
+  const objects = git(repository, "rev-parse", "--path-format=absolute", "--git-path", "objects")
+    .toString()
+    .replace(/\n$/, "");
+  if (/[\r\n]/.test(objects)) throw new Error("Invalid Git object path.");
+  mkdirSync(bare);
+  git(bare, "init", "--bare", "--template=");
+  writeFileSync(path.join(bare, "objects/info/alternates"), objects + "\n");
+  git(bare, "symbolic-ref", "HEAD", ref);
+  git(bare, "-c", "core.hooksPath=/dev/null", "update-ref", ref, sha);
+  const filename = path.resolve(directory, sha + ".bundle");
+  git(bare, "bundle", "create", filename, "HEAD", ref);
+  git(bare, "bundle", "verify", filename);
+}
+
 function writeSnapshot(repository, project, directory) {
   const sha = project.head;
   if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error("Pin the snapshot to a full commit SHA.");
@@ -52,31 +76,69 @@ function writeSnapshot(repository, project, directory) {
     writeFileSync(path.join(directory, file + ".json"), JSON.stringify(data));
   }
 
-  const seen = new Set();
-  function tree(oid) {
-    if (seen.has(oid)) return;
-    seen.add(oid);
-    const entries = fields(git(repository, "ls-tree", "-zl", oid)).map((row) => {
-      const tab = row.indexOf("\t");
-      const [mode, type, object, size] = row.slice(0, tab).trim().split(/\s+/);
-      if (type === "tree") tree(object);
-      if (type === "blob" && !seen.has(object)) {
-        writeFileSync(
-          path.join(directory, "blobs", object + ".bin"),
-          git(repository, "cat-file", "blob", object),
-        );
-        seen.add(object);
-      }
-      return {
-        name: row.slice(tab + 1),
-        mode,
-        type,
-        oid: object,
-        size: size === "-" ? null : Number(size),
-      };
-    });
-    json("trees/" + oid, entries);
+  // Batch by byte size. Launching a separate Git process per tree and blob took
+  // tens of thousands of processes for each of Seedit and 5chan.
+  const ids = git(repository, "rev-list", "--objects", "--no-object-names", sha, "--");
+  const objects = runGit(repository, ["cat-file", "--batch-check"], ids)
+    .toString()
+    .trim()
+    .split("\n");
+  const sizes = new Map();
+  for (const row of objects) {
+    const [oid, type, size] = row.split(" ");
+    if (!["tree", "blob", "commit"].includes(type) || !Number.isSafeInteger(Number(size)))
+      throw new Error("Incomplete Git object " + oid);
+    if (type !== "commit") sizes.set(oid, Number(size));
   }
+
+  function flush(batch) {
+    const data = runGit(repository, ["cat-file", "--batch"], batch.join("\n") + "\n");
+    let offset = 0;
+    for (const oid of batch) {
+      const end = data.indexOf(10, offset);
+      const [id, type, size] = data.toString("ascii", offset, end).split(" ");
+      if (id !== oid || Number(size) !== sizes.get(oid)) throw new Error("Invalid object " + oid);
+      const bytes = data.subarray(end + 1, end + 1 + Number(size));
+      offset = end + 2 + Number(size);
+      if (type === "blob") {
+        writeFileSync(path.join(directory, "blobs", oid + ".bin"), bytes);
+      } else {
+        // Raw Git trees store mode, space, name, NUL and the binary object ID.
+        const entries = [];
+        for (let i = 0; i < bytes.length; ) {
+          const space = bytes.indexOf(32, i);
+          const nul = bytes.indexOf(0, space + 1);
+          if (space < i || nul <= space || nul + 21 > bytes.length)
+            throw new Error("Invalid Git tree " + oid);
+          const mode = bytes.toString("ascii", i, space).padStart(6, "0");
+          const name = bytes.toString("utf8", space + 1, nul);
+          const object = bytes.toString("hex", nul + 1, nul + 21);
+          const kind = mode === "040000" ? "tree" : mode === "160000" ? "commit" : "blob";
+          entries.push({
+            name,
+            mode,
+            type: kind,
+            oid: object,
+            size: kind === "blob" ? sizes.get(object) : null,
+          });
+          i = nul + 21;
+        }
+        json("trees/" + oid, entries);
+      }
+    }
+  }
+  let batch = [],
+    total = 0;
+  for (const [oid, size] of sizes) {
+    if (batch.length && (total + size > 16 * 1024 * 1024 || batch.length >= 4096)) {
+      flush(batch);
+      batch = [];
+      total = 0;
+    }
+    batch.push(oid);
+    total += size;
+  }
+  if (batch.length) flush(batch);
 
   const log = fields(
     git(
@@ -90,6 +152,20 @@ function writeSnapshot(repository, project, directory) {
       "--",
     ),
   );
+  const diffFlags = ["diff-tree", "--root", "--no-renames", "--name-status", "-r", "-t", "-z"];
+  const single = [];
+  for (let i = 0; i < log.length; i += 6) {
+    if (!log[i + 2].includes(" ")) single.push(log[i]);
+  }
+  // With -z each record starts with an object ID, followed by pairs of status and path.
+  const diff = fields(runGit(repository, [...diffFlags, "--stdin"], single.join("\n") + "\n"));
+  const byCommit = new Map();
+  for (let i = 0; i < diff.length; ) {
+    const id = diff[i++];
+    const entries = [];
+    while (i < diff.length && diff[i].length === 1) entries.push(diff[i++], diff[i++]);
+    byCommit.set(id, entries);
+  }
   const commits = [];
   for (let i = 0; i < log.length; i += 6) {
     const [id, root, parents, author, date, subject] = log.slice(i, i + 6);
@@ -98,22 +174,10 @@ function writeSnapshot(repository, project, directory) {
     const deletedPaths = new Set();
     const retainedPaths = new Set();
     const changes = (parentIds.length ? parentIds : [null]).map((parent) => {
-      const records = fields(
-        git(
-          repository,
-          "diff-tree",
-          "--root",
-          "--no-commit-id",
-          "--no-renames",
-          "--name-status",
-          "-r",
-          "-t",
-          "-z",
-          ...(parent ? [parent] : []),
-          id,
-          "--",
-        ),
-      );
+      const records =
+        parentIds.length > 1
+          ? fields(git(repository, ...diffFlags, "--no-commit-id", parent, id, "--"))
+          : byCommit.get(id) || [];
       const changed = new Set();
       for (let i = 0; i < records.length; i += 2) {
         const name = records[i + 1];
@@ -125,13 +189,35 @@ function writeSnapshot(repository, project, directory) {
     });
     // Replacing a directory with a file can produce both a deletion and an addition at its path.
     const deleted = [...deletedPaths].filter((name) => !retainedPaths.has(name));
-    tree(root);
     json("commits/" + id, { tree: root });
     commits.push({ sha: id, parents: parentIds, changes, deleted, author, date, subject });
   }
   json("history/" + sha, commits);
   const { author, date, subject } = commits[0];
-  json("project", { ...project, head: { sha, author, date, subject } });
+  const defaultBranch = project.defaultBranch || "master";
+  bundle(repository, defaultBranch, sha, directory);
+  const root = JSON.parse(readFileSync(path.join(directory, "trees", log[1] + ".json")));
+  const file = (name) => root.find((e) => e.type === "blob" && e.name === name);
+  const manifest = file("gitcommons.json");
+  const config =
+    manifest &&
+    parseManifest(
+      JSON.parse(readFileSync(path.join(directory, "blobs", manifest.oid + ".bin"), "utf8")),
+    );
+  const images = {};
+  for (const entry of fields(git(repository, "ls-tree", "-rz", sha))) {
+    const [meta, ...parts] = entry.split("\t");
+    const filename = parts.join("\t");
+    if (/\.(png|jpe?g|webp|gif|svg|avif)$/i.test(filename) && meta.includes(" blob "))
+      images[filename] = meta.split(" ")[2];
+  }
+  json("project", {
+    ...project,
+    defaultBranch,
+    config,
+    images,
+    head: { sha, author, date, subject },
+  });
   return commits.length;
 }
 
@@ -140,7 +226,7 @@ function checkSnapshotDestination(directory) {
   const entries = readdirSync(directory, { withFileTypes: true });
   if (
     entries.length &&
-    (entries.length !== objectFolders.length + 1 ||
+    (![objectFolders.length + 1, objectFolders.length + 2].includes(entries.length) ||
       !entries.some((entry) => entry.isFile() && entry.name === "project.json"))
   ) {
     throw new Error(
@@ -149,6 +235,13 @@ function checkSnapshotDestination(directory) {
   }
   for (const entry of entries) {
     if (entry.isFile() && entry.name === "project.json") continue;
+    if (
+      entry.isFile() &&
+      /^[a-f0-9]{40}\.bundle$/.test(entry.name) &&
+      entry.name ===
+        JSON.parse(readFileSync(path.join(directory, "project.json"))).head.sha + ".bundle"
+    )
+      continue;
     if (entry.isDirectory() && objectFolders.includes(entry.name)) {
       const pattern = entry.name === "blobs" ? /^[a-f0-9]{40}\.bin$/ : /^[a-f0-9]{40}\.json$/;
       if (
@@ -188,7 +281,21 @@ export function exportSnapshot(repository, project, directory) {
   }
 }
 
-function build(directory) {
+export function publicSnapshot(env) {
+  // Never promote a local branch or a deployment preview to the published mirror.
+  if (
+    env.VERCEL_ENV === "production" &&
+    env.VERCEL_GIT_REPO_OWNER === "bitsocialnet" &&
+    env.VERCEL_GIT_REPO_SLUG === "gitcommons" &&
+    env.VERCEL_GIT_COMMIT_REF === snapshot.defaultBranch &&
+    /^[0-9a-f]{40}$/.test(env.VERCEL_GIT_COMMIT_SHA)
+  ) {
+    return { ...snapshot, head: env.VERCEL_GIT_COMMIT_SHA };
+  }
+  return snapshot;
+}
+
+export function build(directory, snapshot = publicSnapshot(process.env)) {
   const reportFile = ".radicle/result.json";
   let repository = process.cwd();
   let temp;

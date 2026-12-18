@@ -1,0 +1,349 @@
+import { useRef, lazy, Suspense, useState, useEffect } from "react";
+import { Download, PencilLine, Link2 } from "lucide-react";
+import { mirrorHref, replicas } from "./project.ts";
+import {
+  change,
+  createPatch,
+  editable,
+  readEdit,
+  reviewHash,
+  type Edit,
+  type Base,
+} from "./patch.ts";
+import { getReplica } from "./git/library.ts";
+import { loadFiles } from "./snapshot.ts";
+import { Notice, useResource } from "./resource.tsx";
+import { Diff } from "./collaboration.tsx";
+
+const Composer = lazy(() => import("./composer.tsx"));
+type Proposal = { edit: Edit; diff: string };
+function LocalCommit({ edit }: { edit: Edit }) {
+  const [progress, setProgress] = useState<number>();
+  const [error, setError] = useState("");
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+  const original = replicas.get(edit.repo)?.replica;
+  const fork = Boolean(original?.signature && !original.publisher);
+  const [name, setName] = useState("");
+  async function save(author: string) {
+    const ctrl = new AbortController();
+    active.current = ctrl;
+    try {
+      setProgress(0);
+      setError("");
+      const [{ importBundle }, { commitEdit }] = await Promise.all([
+        import("./git/import.ts"),
+        import("./git/create.ts"),
+      ]);
+      const repo = fork ? name.trim().toLowerCase() : edit.repo;
+      if (fork && replicas.has(repo)) throw new Error("Choose a new name for the fork.");
+      const bundle = await commitEdit(await getReplica(edit.repo), edit, author);
+      const project = await importBundle(repo, bundle, setProgress, ctrl.signal);
+      location.hash = mirrorHref(repo, "files", project.head.sha, edit.path);
+    } catch (e) {
+      setProgress(undefined);
+      setError(e instanceof Error ? e.message : "Could not save this commit.");
+    }
+  }
+  return (
+    <details className="local-commit">
+      <summary>{fork ? "Commit to a fork" : "Commit to local branch"}</summary>
+      <p>
+        {fork
+          ? "Create a new repository identity. Your saved copy will keep following the original publisher."
+          : "This browser signs the new branch tip. Peers can receive it when you seed."}
+      </p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save(String(new FormData(e.currentTarget).get("author")));
+        }}
+      >
+        <label>
+          Author name
+          <input name="author" required maxLength={100} placeholder="Your name or pseudonym" />
+        </label>
+        {fork && (
+          <label>
+            Fork name
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+              maxLength={140}
+              placeholder="owner/new-project"
+            />
+          </label>
+        )}
+        {progress === undefined ? (
+          <button className="primary">{fork ? "Save fork" : "Save local commit"}</button>
+        ) : (
+          <progress aria-label="Saving commit" value={progress} />
+        )}
+      </form>
+      {error && <p role="alert">{error}</p>}
+    </details>
+  );
+}
+function Preview({
+  proposal,
+  author,
+  community,
+}: {
+  proposal: Proposal;
+  author?: boolean;
+  community?: string;
+}) {
+  const { edit, diff } = proposal;
+  const [url, setUrl] = useState("");
+  const [status, setStatus] = useState("");
+  const hash = reviewHash(edit);
+  const link = hash && new URL(hash, location.href).href;
+  useEffect(() => {
+    const download = URL.createObjectURL(new Blob([diff], { type: "text/x-patch" }));
+    setUrl(download);
+    return () => URL.revokeObjectURL(download);
+  }, [diff]);
+  async function copy() {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      setStatus("Review link copied.");
+    } catch {
+      setStatus("Select the link above and copy it manually.");
+    }
+  }
+  return (
+    <article className="proposal">
+      <h2>{edit.title}</h2>
+      <p>
+        {author ? "Preview" : "Shared proposal · Unverified author"} ·{" "}
+        <a href={mirrorHref(edit.repo, "files", edit.sha, edit.path)}>
+          {edit.path} at {edit.sha.slice(0, 8)}
+        </a>
+      </p>
+      <div className="changes">
+        <Diff diff={diff} />
+      </div>
+      {replicas.get(edit.repo)?.head.sha === edit.sha && <LocalCommit edit={edit} />}
+      <div className="actions">
+        {url && (
+          <a className="primary" href={url} download={edit.path.split("/").at(-1) + ".patch"}>
+            <Download size={15} /> Download patch
+          </a>
+        )}
+        {link && (
+          <button className="subtle" onClick={copy}>
+            <Link2 size={16} /> Copy review link
+          </button>
+        )}
+      </div>
+      {link ? (
+        <>
+          <input
+            aria-label="Review link"
+            readOnly
+            value={link}
+            onFocus={(e) => e.target.select()}
+          />
+          <p>
+            {status && <span role="status">{status} </span>}Anyone with the link and the base commit
+            can read the change.{" "}
+            {["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) &&
+              "This host is local. On another device, open the same repository and paste everything from # onward."}
+          </p>
+        </>
+      ) : (
+        <p>This change is too large for a review link. Share the patch file instead.</p>
+      )}
+      <p>
+        Review the diff before applying it. From a clean checkout at{" "}
+        <code>{edit.sha.slice(0, 8)}</code>, run <code>git apply --check &lt;patch-file&gt;</code>,
+        then <code>git apply &lt;patch-file&gt;</code>.
+      </p>
+      {author &&
+        (community && hash && hash.length < 8000 ? (
+          <Suspense fallback={<p>Loading discussion tools…</p>}>
+            <Composer
+              repo={edit.repo}
+              address={community}
+              patch={{
+                title: "[Patch] " + edit.title,
+                content:
+                  "Proposed change to " +
+                  edit.repo +
+                  " · " +
+                  edit.path +
+                  " at " +
+                  edit.sha +
+                  "\n\n" +
+                  hash,
+              }}
+            />
+          </Suspense>
+        ) : (
+          <p>
+            {!community
+              ? "No community is linked to this repository."
+              : "This patch is too large to post."}{" "}
+            Share directly with a maintainer.
+          </p>
+        ))}
+    </article>
+  );
+}
+async function loadReview(key: string, signal: AbortSignal) {
+  const [repo, token] = JSON.parse(key);
+  const edit = readEdit(repo, token);
+  const file = await loadFiles(JSON.stringify([repo, edit.sha, edit.path]), signal);
+  if (!editable(file, edit.path) || file.oid !== edit.oid)
+    throw new Error("This proposal does not match the original file.");
+  return { edit, diff: await createPatch(file.text, edit) };
+}
+export function Review({ repo, token }: { repo: string; token: string }) {
+  const result = useResource(loadReview, JSON.stringify([repo, token]));
+  return result.data ? (
+    <Preview proposal={result.data} />
+  ) : (
+    <Notice resource={result} loading="Checking the original Git blob…" />
+  );
+}
+type Draft = { title: string; body: string };
+function saved(key: string) {
+  try {
+    const draft = JSON.parse(localStorage.getItem(key) || "null");
+    if (typeof draft?.title === "string" && typeof draft.body === "string") return draft as Draft;
+  } catch {
+    /* Storage may be disabled. */
+  }
+}
+export function EditableFile({
+  base,
+  before,
+  community,
+}: {
+  base: Base;
+  before: string;
+  community?: string;
+}) {
+  const key = "gitcommons.draft:" + JSON.stringify(base);
+  const [draft, setDraft] = useState(() => saved(key));
+  const [editing, setEditing] = useState(false);
+  const [preview, setPreview] = useState<Proposal>();
+  const [storageError, setStorageError] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const original = before.replaceAll("\r\n", "\n");
+  const { title, body } = draft ?? {
+    title: ("Update " + base.path.split("/").at(-1)).slice(0, 100),
+    body: original,
+  };
+  function update(value?: Draft) {
+    setDraft(value);
+    setError("");
+    try {
+      if (value) localStorage.setItem(key, JSON.stringify(value));
+      else localStorage.removeItem(key);
+      setStorageError(false);
+    } catch {
+      setStorageError(true);
+    }
+  }
+  async function propose() {
+    setBusy(true);
+    try {
+      const edit = change(
+        base,
+        before,
+        before.includes("\r\n") ? body.replaceAll("\n", "\r\n") : body,
+        title,
+      );
+      setPreview({ edit, diff: await createPatch(before, edit) });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not create this patch.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!editing)
+    return (
+      <>
+        <div className="edit-start">
+          <button className="primary" onClick={() => setEditing(true)}>
+            <PencilLine size={15} />
+            {draft ? "Resume edit" : "Edit file"}
+          </button>
+        </div>
+        <pre className="blob-source" tabIndex={0} aria-label="File content">
+          <code>{before}</code>
+        </pre>
+      </>
+    );
+  if (preview)
+    return (
+      <>
+        <div className="edit-start">
+          <button className="subtle" onClick={() => setPreview(undefined)}>
+            ← Back to edit
+          </button>
+        </div>
+        <Preview proposal={preview} author community={community} />
+      </>
+    );
+  return (
+    <section className="editor">
+      <div className="actions">
+        <strong>Edit file</strong>
+        <small>
+          {storageError
+            ? "Local storage unavailable. Keep this tab open."
+            : draft
+              ? "Draft saved on this device"
+              : "Only you can see this draft."}
+        </small>
+      </div>
+      <textarea
+        aria-label="File contents"
+        value={body}
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+        wrap="off"
+        onChange={(e) => update({ title, body: e.target.value })}
+      />
+      <label>
+        Patch title
+        <input
+          value={title}
+          maxLength={100}
+          onChange={(e) => update({ title: e.target.value, body })}
+        />
+      </label>
+      {error && <p role="alert">{error}</p>}
+      <div className="actions">
+        <button
+          className="primary"
+          disabled={busy || body === original || !title.trim()}
+          onClick={propose}
+        >
+          Preview changes
+        </button>
+        <button className="subtle" onClick={() => setEditing(false)}>
+          Close
+        </button>
+        {draft && (
+          <button
+            onClick={() => {
+              if (confirm("Discard the saved changes to " + base.path + "?")) {
+                update();
+                setEditing(false);
+              }
+            }}
+          >
+            Discard draft
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}

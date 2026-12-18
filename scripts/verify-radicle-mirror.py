@@ -85,7 +85,70 @@ def node(directory, env, prefix):
                     process.wait()
 
 
-def verify(output):
+def collaborate(seed_run, reader_run, imported, checkout, rid, seed_id, reader_did, branch, patch_file):
+    """Exercise an issue, patch and review in sandboxed Git copies only."""
+    def maintainer(*args):
+        return seed_run(*args, cwd=imported)
+
+    def author(*args):
+        return reader_run(*args, cwd=checkout)
+
+    def objects(call, kind):
+        args = ("--repo", rid, "--type", "xyz.radicle." + kind)
+        listing = call("rad", "cob", "list", *args)
+        if not re.fullmatch("[a-f0-9]{40}", listing):
+            raise RuntimeError(f"Expected one {kind}, got {listing}")
+        oid = listing
+        return oid, json.loads(call("rad", "cob", "show", *args, "--object", oid))
+
+    maintainer("rad", "issue", "open", "--title", "Document independent cloning",
+               "--description", "Include a short Git bundle recovery example.")
+    issue, _ = objects(maintainer, "issue")
+    author("rad", "sync", "--fetch", "--seed", seed_id)
+    if objects(author, "issue")[0] != issue:
+        raise RuntimeError("Contributor did not receive the issue.")
+    author("git", "switch", "-c", "recovery-example")
+    if patch_file:
+        author("git", "apply", "--check", str(patch_file))
+        author("git", "apply", "--index", str(patch_file))
+    else:
+        (checkout / "recovery-example.md").write_text(
+            "Download the Git bundle and run `git clone project.bundle`.\n")
+        author("git", "add", "recovery-example.md")
+    author("git", "-c", "user.name=Peer", "-c", "user.email=peer@example.invalid",
+           "-c", "commit.gpgsign=false", "commit", "-m", "Document recovery from a Git bundle")
+    patch_head = author("git", "rev-parse", "HEAD")
+    author("git", "push", "-o", "patch.message=Document independent cloning",
+           "-o", f"patch.message=Resolves {issue}", "rad", "HEAD:refs/patches")
+    patch, _ = objects(author, "patch")
+    maintainer("rad", "follow", reader_did.removeprefix("did:key:"))
+    maintainer("rad", "sync", "--fetch", "--seed", reader_did.removeprefix("did:key:"))
+    if objects(maintainer, "patch")[0] != patch:
+        raise RuntimeError("Maintainer did not receive the patch.")
+    maintainer("rad", "patch", "review", patch, "--accept", "--message", "Checked the recovery example.")
+    maintainer("rad", "patch", "checkout", patch)
+    if maintainer("git", "rev-parse", "HEAD") != patch_head:
+        raise RuntimeError("The checked out patch differs from the contribution.")
+    maintainer("git", "switch", branch)
+    maintainer("git", "merge", "--ff-only", patch_head)
+    maintainer("git", "push", "rad", branch)
+    maintainer("rad", "issue", "state", issue, "--solved")
+    author("rad", "sync", "--fetch", "--seed", seed_id)
+    author("git", "fetch", "rad")
+    if author("git", "rev-parse", "refs/remotes/rad/" + branch) != patch_head:
+        raise RuntimeError("Contributor did not receive the merged commit.")
+    _, received = objects(author, "patch")
+    reviews = received["revisions"][patch]["reviews"]
+    if (received["state"].get("commit") != patch_head or
+            received["state"]["status"] != "merged" or
+            reviews.get(seed_id, {}).get("verdict") != "accept" or
+            objects(author, "issue")[1]["state"]["status"] != "closed"):
+        raise RuntimeError("The contributor did not receive the complete review and resolution.")
+    author("git", "fsck", "--full")
+    return {"issue": issue, "patch": patch, "commit": patch_head}
+
+
+def verify(output, collaboration=False, patch_file=None):
     source = Path(__file__).resolve().parents[1]
     env = {k: os.environ[k] for k in ("PATH", "HOME", "TMPDIR", "LANG") if k in os.environ}
     env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0",
@@ -185,6 +248,11 @@ for filename in sys.argv[1:]:
                 raise RuntimeError(f"Unexpected alternate object store in {git_dir}")
             reader_run("git", "--git-dir", str(git_dir), "fsck", "--full")
 
+        if collaboration:
+            proof = collaborate(seed_run, reader_run, imported, checkout, rid, seed_id, reader_did, branch, patch_file)
+            (output / "collaboration.json").write_text(json.dumps(proof, indent=2) + "\n")
+            print("Peer collaboration passed", flush=True)
+
     report = {"radicle": version, "rid": rid, "seed": seed_id, "verifier": reader_did,
               "sourceHead": original, "cloneHead": actual, "sourceRefs": expected_refs,
               "receivedRefs": received_refs, "cloneRemote": remote, "externalTcp": egress,
@@ -197,10 +265,12 @@ for filename in sys.argv[1:]:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="new directory for the profiles, clone and report")
+    parser.add_argument("--collaboration", action="store_true", help="also test a contribution in the private replica")
+    parser.add_argument("--patch", type=Path, help="use a browser-exported Git bundle documentation patch for the isolated collaboration test")
     args = parser.parse_args()
     if sys.platform != "darwin":
         parser.error("this proof uses macOS sandbox-exec")
     try:
-        verify(args.output.resolve())
+        verify(args.output.resolve(), args.collaboration or bool(args.patch), args.patch.resolve() if args.patch else None)
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
         sys.exit(str(exc))

@@ -1,7 +1,23 @@
-import { isCid } from "./project.js";
+import { isCid } from "./project.ts";
 
-function hasUnloadedReplies(row) {
-  const pages = Object.values(row.replies?.pages ?? {});
+import type { Comment } from "@bitsocial/bitsocial-react-hooks";
+export type Post = {
+  cid: string;
+  community: string;
+  root: string;
+  depth: number;
+  title?: string;
+  content?: string | null;
+  link?: string | null;
+  hidden: boolean;
+  locked: boolean;
+  author?: string | null;
+  timestamp: number;
+  replyCount: number;
+  hasUnloadedReplies: boolean;
+};
+function hasUnloadedReplies(row: Comment) {
+  const pages: { nextCid?: string }[] = Object.values(row.replies?.pages ?? {});
   return (
     Object.keys(row.replies?.pageCids ?? {}).length > 0 ||
     pages.some((page) => page?.nextCid) ||
@@ -9,7 +25,7 @@ function hasUnloadedReplies(row) {
   );
 }
 
-export function fromPeer(row, address) {
+export function fromPeer(row: Comment, address: string): Post {
   const hidden = !!(row.deleted || row.removed || row.pendingApproval);
   return {
     cid: row.cid,
@@ -27,7 +43,7 @@ export function fromPeer(row, address) {
     hasUnloadedReplies: row.depth > 0 && hasUnloadedReplies(row),
   };
 }
-export function isProjectPost(post, address, cid = post.cid) {
+export function isProjectPost(post: Post, address: string, cid = post.cid) {
   return (
     isCid(cid) &&
     post.cid === cid &&
@@ -36,13 +52,14 @@ export function isProjectPost(post, address, cid = post.cid) {
     post.root === cid
   );
 }
-export const isProjectReply = (reply, post) =>
+export const isProjectReply = (reply: Post, post: Post) =>
   isCid(reply.cid) &&
   reply.depth > 0 &&
   reply.root === post.cid &&
   reply.community === post.community;
 
-export function safeLink(href) {
+export function safeLink(href?: string | null) {
+  if (!href) return;
   try {
     const url = new URL(href);
     if (["https:", "http:"].includes(url.protocol)) return url.href;

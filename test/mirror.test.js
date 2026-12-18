@@ -4,16 +4,16 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { exportSnapshot } from "../scripts/export-mirror.js";
-import { selectHistory } from "../src/snapshot.js";
-import { mirrorHref, mirrorRepo, parseRoute } from "../src/project.js";
+import { exportSnapshot, publicSnapshot } from "../scripts/export-mirror.js";
+import { selectHistory, loadMirrorReadme, mirrorBase } from "../src/snapshot.ts";
+import { mirrorHref, defaultRepo, parseRoute } from "../src/project.ts";
 
 test("mirror permalinks round-trip nested Git filenames", () => {
   const sha = "a".repeat(40);
   const file = "docs/guide/design [1] #?.md";
   for (const tab of ["files", "history"]) {
-    assert.deepEqual(parseRoute(mirrorHref(tab, sha, file)), {
-      repo: mirrorRepo,
+    assert.deepEqual(parseRoute(mirrorHref(defaultRepo, tab, sha, file)), {
+      repo: defaultRepo,
       tab,
       rev: sha,
       path: file,
@@ -54,6 +54,7 @@ test("the static snapshot contains only the pinned history, trees and file bytes
   await mkdir(storage, { recursive: true });
   await writeFile(path.join(root, ".radicle/result.json"), JSON.stringify({ rid }));
   git("init", "-q", "-b", "main");
+  await writeFile(path.join(src, "gitcommons.json"), JSON.stringify({ community: "Discuss.bso" }));
   await writeFile(path.join(src, file), "first version\n");
   git("add", ".");
   git("commit", "-qm", "Create the guide");
@@ -67,11 +68,31 @@ test("the static snapshot contains only the pinned history, trees and file bytes
   git("add", ".");
   git("commit", "-qm", "Revise the guide");
   const head = git("rev-parse", "HEAD");
+  git("switch", "-q", "-c", "unpublished");
+  await writeFile(path.join(src, "private.txt"), "only on a private ref");
+  git("add", ".");
+  git("commit", "-qm", "Private work");
+  const privateCommit = git("rev-parse", "HEAD");
+  git("tag", "unpublished-tag");
   git("clone", "-q", "--bare", "--no-local", ".", bare);
   const directory = path.join(root, "public");
   exportSnapshot(bare, { head, defaultBranch: "main" }, directory);
   const json = async (file) => JSON.parse(await readFile(path.join(directory, file + ".json")));
   assert.equal((await json("project")).head.sha, head);
+  assert.deepEqual((await json("project")).config, { community: "discuss.bso" });
+  const bundle = path.join(directory, head + ".bundle");
+  const clone = path.join(root, "fresh");
+  assert.deepEqual(
+    git("bundle", "list-heads", bundle).split("\n").sort(),
+    [head + " HEAD", head + " refs/heads/main"].sort(),
+  );
+  git("clone", "-q", bundle, clone);
+  assert.equal(git("-C", clone, "rev-parse", "HEAD"), head);
+  assert.equal(git("-C", clone, "branch", "--show-current"), "main");
+  assert.equal(git("-C", clone, "rev-list", "--count", "HEAD"), "3");
+  git("-C", clone, "fsck", "--full");
+  assert.throws(() => git("-C", clone, "cat-file", "-e", privateCommit));
+  assert.equal(git("rev-parse", "HEAD"), privateCommit);
   const history = await json("history/" + head);
   assert.deepEqual(
     selectHistory(history, head, file).commits.map((c) => c.sha),
@@ -112,6 +133,7 @@ test("the static snapshot contains only the pinned history, trees and file bytes
     else process.env.GIT_DIR = inherited;
   }
   assert.equal((await json("project")).head.sha, old);
+  await assert.rejects(readFile(bundle), { code: "ENOENT" });
   assert.throws(() => exportSnapshot(bare, { head: "f".repeat(40) }, directory));
   assert.equal((await json("project")).head.sha, old);
   await assert.rejects(readFile(path.join(directory, "blobs", binary.oid + ".bin")), {
@@ -120,4 +142,54 @@ test("the static snapshot contains only the pinned history, trees and file bytes
   await assert.rejects(readFile(path.join(directory, "commits", head + ".json")), {
     code: "ENOENT",
   });
+});
+
+test("only the production GitCommons master deployment advances the fallback pin", () => {
+  const sha = "e".repeat(40);
+  const fallback = publicSnapshot({}).head;
+  const production = {
+    VERCEL_ENV: "production",
+    VERCEL_GIT_REPO_OWNER: "bitsocialnet",
+    VERCEL_GIT_REPO_SLUG: "gitcommons",
+    VERCEL_GIT_COMMIT_REF: "master",
+    VERCEL_GIT_COMMIT_SHA: sha,
+  };
+  assert.equal(publicSnapshot(production).head, sha);
+  for (const change of [
+    { VERCEL_ENV: "preview" },
+    { VERCEL_GIT_REPO_OWNER: "other" },
+    { VERCEL_GIT_REPO_SLUG: "other" },
+    { VERCEL_GIT_COMMIT_REF: "feature" },
+    { VERCEL_GIT_COMMIT_SHA: "HEAD" },
+  ])
+    assert.equal(publicSnapshot({ ...production, ...change }).head, fallback);
+});
+
+test("a mirrored README needs only the selected repository's local Git objects", async (t) => {
+  const repo = "other/project";
+  const base = mirrorBase(repo);
+  const entries = new Map([
+    [base + "commits/abc.json", JSON.stringify({ tree: "root" })],
+    [base + "trees/root.json", JSON.stringify([{ name: "README.md", type: "blob", oid: "doc" }])],
+    [base + "blobs/doc.bin", "# Local"],
+  ]);
+  t.mock.method(globalThis, "fetch", async (url) => {
+    assert.ok(entries.has(url));
+    return new Response(entries.get(url));
+  });
+  assert.deepEqual(
+    await loadMirrorReadme(JSON.stringify([repo, "abc"]), new AbortController().signal),
+    { markdown: "# Local" },
+  );
+  assert.notEqual(base, mirrorBase(defaultRepo));
+});
+
+test("Radicle object permalinks accept a single full identifier", () => {
+  for (const tab of ["issues", "patches"]) {
+    const base = mirrorHref(defaultRepo, tab);
+    const id = "a".repeat(40);
+    assert.deepEqual(parseRoute(base + "/" + id), { repo: defaultRepo, tab, id });
+    assert.equal(parseRoute(base + "/invalid"), null);
+    assert.equal(parseRoute(base + "/" + id + "/extra"), null);
+  }
 });

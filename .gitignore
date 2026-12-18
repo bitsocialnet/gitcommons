@@ -6,3 +6,8 @@ dist/
 .snapshot/
 .vercel/
 .env*
+/dist-demo/
+.gitcommons-build-*/
+.peer-app/
+*.gcseed
+*.gckey
