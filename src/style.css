@@ -2569,3 +2569,251 @@ dialog.sign-in {
     display: none;
   }
 }
+
+/* Radicle: explore, repository pages and copy into GitCommons */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.rad-explore {
+  display: grid;
+  gap: 20px;
+}
+.rad-explore-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+.rad-explore-head h1 {
+  margin: 0 0 8px;
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+  letter-spacing: -0.05em;
+  line-height: 1.05;
+}
+.rad-explore-head p {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--muted);
+}
+.rad-explore-head .eyebrow {
+  margin-bottom: 8px;
+  color: var(--green);
+  font-size: 0.8rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.seed-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.seed-picker select {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+}
+.rad-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+}
+.rad-search > svg {
+  flex: none;
+  color: var(--muted);
+}
+.rad-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  outline: none;
+}
+.rad-search:focus-within {
+  border-color: var(--green);
+}
+.rad-repos {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  overflow: hidden;
+}
+.rad-repos li + li {
+  border-top: 1px solid var(--line);
+}
+.rad-repos .topic-text {
+  flex: 1;
+  min-width: 0;
+}
+.rad-repos .topic-text small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rad-counts {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.rad-counts span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.rad-hero {
+  background: linear-gradient(120deg, #173d33, #195e40 60%, #2b6b4b);
+}
+.tab-count {
+  margin-left: 2px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--wash);
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.rad-filter {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rad-filter button {
+  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+  color: inherit;
+  font-size: 0.85rem;
+}
+.rad-filter button.active {
+  border-color: var(--green);
+  background: var(--wash);
+  font-weight: 600;
+}
+.rad-status {
+  text-transform: capitalize;
+  font-weight: 600;
+}
+.rad-status.open {
+  color: var(--green);
+}
+.rad-readme {
+  margin-top: 24px;
+  border-top: 1px solid var(--line);
+}
+.rad-readme > h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 23px 0;
+  font-size: 0.95rem;
+}
+.rad-markdown img {
+  max-width: 100%;
+}
+.review .rad-markdown,
+.changes .rad-markdown {
+  padding: 0;
+  margin-top: 6px;
+}
+.rad-diff {
+  margin: 10px 0;
+}
+.rad-diff summary {
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+.rad-contribute {
+  display: grid;
+  gap: 8px;
+  margin: 22px 23px;
+  padding: 14px 16px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.rad-contribute p {
+  margin: 0;
+}
+.rad-copy {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.rad-copy label {
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.rad-copy small {
+  color: var(--muted);
+}
+.rad-copy [role="alert"] {
+  margin: 0;
+  border-left: 3px solid #e29447;
+  padding: 8px 12px;
+  background: var(--wash);
+}
+.rad-threshold {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.rad-delegates {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+.rad-delegates li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.rad-delegates code {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+@media (max-width: 760px) {
+  .rad-counts {
+    display: none;
+  }
+  .rad-contribute {
+    margin: 18px 16px;
+  }
+}
+.rad-copy .form-row {
+  flex-direction: column;
+}
+.rad-copy .form-row .primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+aside .seed-picker {
+  display: flex;
+}

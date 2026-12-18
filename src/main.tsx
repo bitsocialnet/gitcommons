@@ -27,6 +27,8 @@ import { Settings, Theme } from "./settings.tsx";
 import { Home } from "./home.tsx";
 import { AccountButton, SignInHost } from "./accounts/sign-in.tsx";
 import { Profile, PROFILE_ROUTE } from "./accounts/profile.tsx";
+import { parseRadRoute, radHref } from "./radicle/route.ts";
+import { DEFAULT_SEED, parseRadicleInput } from "./radicle/api.ts";
 import darkBrand from "../design/logo/gitcommons-logo-on-dark.svg";
 import brand from "../design/logo/gitcommons-logo-on-light.svg";
 import tree from "../design/logo/gitcommons-mark-on-dark.svg";
@@ -56,6 +58,8 @@ import { Review } from "./contribute.tsx";
 import "./style.css";
 
 const PeerPage = React.lazy(() => import("./git/peer-page.tsx"));
+const RadicleExplore = React.lazy(() => import("./radicle/page.tsx").then((m) => ({ default: m.RadicleExplore })));
+const RadicleRepo = React.lazy(() => import("./radicle/page.tsx").then((m) => ({ default: m.RadicleRepo })));
 const projectHref = (repo: string, tab = hasProject(repo) ? "files" : "discussions") =>
   "#/" + repo + "/" + tab;
 function displayName(name: string) {
@@ -66,7 +70,14 @@ function OpenRepo({ dialog }: { dialog: React.RefObject<HTMLDialogElement | null
   const [error, setError] = useState("");
   const open = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const value = String(new FormData(e.currentTarget).get("repository"))
+    const input = String(new FormData(e.currentTarget).get("repository"));
+    const radicle = parseRadicleInput(input);
+    if (radicle) {
+      location.hash = radHref(radicle.seed ?? DEFAULT_SEED, radicle.rid);
+      dialog.current?.close();
+      return;
+    }
+    const value = input
       .trim()
       .replace(/^https:\/\/github\.com\//i, "")
       .replace(/\/$/, "")
@@ -77,7 +88,7 @@ function OpenRepo({ dialog }: { dialog: React.RefObject<HTMLDialogElement | null
       return;
     }
     if (!isRepo(value)) {
-      setError("Enter owner/repo or a GitCommons invite.");
+      setError("Enter owner/repo, a Radicle ID or a GitCommons invite.");
       return;
     }
     location.hash = projectHref(value.toLowerCase());
@@ -99,7 +110,7 @@ function OpenRepo({ dialog }: { dialog: React.RefObject<HTMLDialogElement | null
         </button>
       </div>
       <form onSubmit={open}>
-        <label htmlFor="repo">Repository name or peer invite</label>
+        <label htmlFor="repo">Repository name, Radicle ID or peer invite</label>
         <div className="form-row">
           <input
             id="repo"
@@ -118,6 +129,7 @@ function OpenRepo({ dialog }: { dialog: React.RefObject<HTMLDialogElement | null
         <a href="#/import">Import bundle</a>
         <a href="#/join">Get from a peer</a>
         <a href="#/recover">Restore signing key</a>
+        <a href="#/rad">Browse Radicle</a>
       </div>
       <h3 className="saved-heading">Repositories</h3>
       {[...new Set([...projects(), ...Object.keys(examples)])].map((repo) => (
@@ -609,7 +621,8 @@ function App() {
     hash.startsWith("#/receive/") ||
     /^#\/(?:seed|backup)\/[^/]+\/[^/]+$/.test(hash);
   const profile = PROFILE_ROUTE.exec(hash)?.[1];
-  const route = profile ? null : parseRoute(hash);
+  const rad = parseRadRoute(hash);
+  const route = profile || rad || hash === "#/rad" || hash.startsWith("#/rad/") ? null : parseRoute(hash);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const navigate = () => {
@@ -676,6 +689,12 @@ function App() {
       ) : profile ? (
         <ReaderBoundary key={hash}>
           <Profile address={profile} />
+        </ReaderBoundary>
+      ) : rad ? (
+        <ReaderBoundary key={rad.kind === "repo" ? rad.seed + rad.rid : rad.seed}>
+          <React.Suspense fallback={<p className="notice">Opening Radicle…</p>}>
+            {rad.kind === "repo" ? <RadicleRepo route={rad} /> : <RadicleExplore seed={rad.seed} />}
+          </React.Suspense>
         </ReaderBoundary>
       ) : route ? (
         <Project
