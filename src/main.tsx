@@ -627,8 +627,11 @@ function App() {
           {home && (
             <nav className="home-nav">
               {[
-                ["repositories", "Repositories"],
+                ["why", "Why"],
                 ["about", "How it works"],
+                ["compare", "Compare"],
+                ["roadmap", "Roadmap"],
+                ["repositories", "Repositories"],
               ].map(([id, label]) => (
                 <button key={id} onClick={() => document.getElementById(id)?.scrollIntoView()}>
                   {label}

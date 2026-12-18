@@ -1,17 +1,17 @@
 import { useEffect, useState } from "react";
 import {
+  ArrowDown,
   ArrowRight,
   ArrowUpRight,
   Download,
   GitBranch,
-  GitFork,
   MessagesSquare,
-  PencilLine,
   Search,
 } from "lucide-react";
 import { examples, projects, hasProject, mirrorHref } from "./project.ts";
 import { loadMirrorProject } from "./snapshot.ts";
 import { useResource } from "./resource.tsx";
+import { Compare, Faq, Flow, Guarantees, Halves, Roadmap, Why } from "./landing.tsx";
 
 function Forest({
   y,
@@ -199,8 +199,58 @@ function GetApp() {
 }
 export function Home({ open }: { open: () => void }) {
   useEffect(() => {
-    document.title = "GitCommons · Code together. Stay independent.";
+    document.title = "GitCommons · The GitHub alternative nobody owns";
   }, []);
+  const saved = projects();
+  const directory = (
+    <section className="wrap directory" id="repositories" aria-labelledby="repositories-title">
+      <div className="directory-head">
+        <h2 id="repositories-title">{saved.length ? "Your repositories" : "Start a repository"}</h2>
+        <a className="subtle" href="#/recover">
+          Restore signing key
+        </a>
+        <a className="subtle" href="#/import">
+          Import Git bundle
+        </a>
+        <button className="icon" onClick={open}>
+          <Search size={16} /> Find another
+        </button>
+      </div>
+      {saved.length === 0 && (
+        <div className="empty-repos">
+          <p>
+            Nothing is saved in this browser yet. Create a repository, bring an existing branch as a
+            Git bundle, or paste an invite from a peer.
+          </p>
+          <div className="actions">
+            <a className="primary" href="#/new">
+              New repository <ArrowRight size={17} />
+            </a>
+            <a className="subtle" href="#/join">
+              <Download size={16} /> Get from a peer
+            </a>
+          </div>
+        </div>
+      )}
+      <ul>
+        {saved.map((repo) => (
+          <Repository key={repo} repo={repo} />
+        ))}
+      </ul>
+      {Object.keys(examples).some((repo) => !hasProject(repo)) && (
+        <div className="community-links">
+          <MessagesSquare size={18} /> Join a live discussion{" "}
+          {Object.keys(examples)
+            .filter((r) => !hasProject(r))
+            .map((repo) => (
+              <a key={repo} href={"#/" + repo + "/discussions"}>
+                {repo}
+              </a>
+            ))}
+        </div>
+      )}
+    </section>
+  );
   return (
     <main className="landing">
       <section className="landscape">
@@ -208,13 +258,12 @@ export function Home({ open }: { open: () => void }) {
         <div className="wrap">
           <div className="intro">
             <h1>
-              Code together.
-              <br />
-              <span>Stay independent.</span>
+              The GitHub alternative <span>nobody owns.</span>
             </h1>
             <p>
-              Create a Git repository or copy one directly from a peer. Keep the entire branch on
-              your device and work offline.
+              GitCommons is a peer-to-peer home for open source. Your code moves between peers as
+              plain, signed Git, following Radicle’s model. The community around it lives on
+              Bitsocial. No company in the middle, no server holding your code, no account to lose.
             </p>
             <div className="actions">
               <a className="primary" href="#/new">
@@ -224,72 +273,29 @@ export function Home({ open }: { open: () => void }) {
                 <Download size={17} /> Get from a peer
               </a>
             </div>
+            <p className="intro-note">
+              Free software · Runs in your browser · Working prototype ·{" "}
+              <button onClick={() => jump("why")}>
+                How it works <ArrowDown size={14} aria-hidden="true" />
+              </button>
+            </p>
           </div>
         </div>
       </section>
-      <section className="wrap directory" id="repositories">
-        <div className="directory-head">
-          <h2>Repositories</h2>
-          <a className="subtle" href="#/recover">
-            Restore signing key
-          </a>
-          <a className="subtle" href="#/import">
-            Import Git bundle
-          </a>
-          <button className="icon" onClick={open}>
-            <Search size={16} /> Find another
-          </button>
-        </div>
-        {projects().length === 0 && (
-          <p className="empty-repos">
-            No repositories saved yet. <a href="#/new">Start a project</a> or{" "}
-            <a href="#/import">bring an existing branch</a>.
-          </p>
-        )}
-        <ul>
-          {projects().map((repo) => (
-            <Repository key={repo} repo={repo} />
-          ))}
-        </ul>
-        {Object.keys(examples).some((repo) => !hasProject(repo)) && (
-          <div className="community-links">
-            <MessagesSquare size={18} /> Join a discussion{" "}
-            {Object.keys(examples)
-              .filter((r) => !hasProject(r))
-              .map((repo) => (
-                <a key={repo} href={"#/" + repo + "/discussions"}>
-                  {repo}
-                </a>
-              ))}
-          </div>
-        )}
-      </section>
-      <section className="wrap about" id="about">
-        <div>
-          <GitFork />
-          <h3>Keep the history</h3>
-          <p>
-            Share a complete branch over WebRTC or export a Git bundle to clone it on your machine.
-          </p>
-        </div>
-        <div>
-          <PencilLine />
-          <h3>Send a patch</h3>
-          <p>
-            Edit a text file, check the diff and share a review link. Your draft stays on this
-            device.
-          </p>
-        </div>
-        <div>
-          <MessagesSquare />
-          <h3>Discuss with peers</h3>
-          <p>
-            Read and publish in linked Bitsocial communities using your browser’s own peer
-            connection.
-          </p>
-        </div>
-      </section>
+      {saved.length > 0 && directory}
+      <Why />
+      <Halves />
+      <Flow />
+      <Guarantees />
+      <Compare />
+      <Roadmap />
+      <Faq />
+      {saved.length === 0 && directory}
       {portable && <GetApp />}
     </main>
   );
+}
+function jump(id: string) {
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.getElementById(id)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
 }
