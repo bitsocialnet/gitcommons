@@ -40,11 +40,14 @@ function OwnProfile() {
             : "Not created yet"}
         </dd>
       </dl>
-      {!hosting.profile && !hosting.signedIn?.service.node && (
+      {/* With accounts off a saved session can still open this page, whatever its service offers. */}
+      {!hosting.profile && !accountsAvailable() && (
+        <p>Bitsocial accounts are turned off in this build, so a profile cannot be created here.</p>
+      )}
+      {!hosting.profile && accountsAvailable() && !hosting.signedIn?.service.node && (
         <p>
-          {accountsAvailable()
-            ? "This account service does not host profiles. Log in with a service that does, such as the default one, to create your profile."
-            : "Bitsocial accounts are turned off in this build, so a profile cannot be created here."}
+          This account service does not host profiles. Log in with a service that does, such as the
+          default one, to create your profile.
         </p>
       )}
       {!hosting.profile && hosting.signedIn?.service.node && accountsAvailable() && (
