@@ -135,7 +135,15 @@ const descriptions: Record<string, string> = {
   "bitsocialnet/seedit": "Community forums and link sharing on Bitsocial.",
 };
 function Repository({ repo }: { repo: string }) {
-  const { data, error } = useResource(loadMirrorProject, repo);
+  const { data, error, retry } = useResource(loadMirrorProject, repo);
+  // A followed repository can save a new revision while this row stays mounted.
+  useEffect(() => {
+    function saved(event: Event) {
+      if ((event as CustomEvent<string>).detail === repo) retry();
+    }
+    window.addEventListener("gitcommons-saved", saved);
+    return () => window.removeEventListener("gitcommons-saved", saved);
+  }, [repo, retry]);
   return (
     <li>
       <div className="repo-title">

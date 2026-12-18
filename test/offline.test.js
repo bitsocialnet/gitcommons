@@ -52,3 +52,40 @@ test("offline reloads at a nested mount share one index and ignore unrelated tra
     assert.equal(match(link), undefined);
   assert.equal(match("mirror/project.json", "cors", "POST"), undefined);
 });
+
+test("the entry point loads from the network first and falls back to the cache offline", async () => {
+  const scope = "https://local.example/";
+  const handlers = {};
+  const self = {
+    registration: { scope },
+    addEventListener: (key, fn) => {
+      handlers[key] = fn;
+    },
+  };
+  let online = true;
+  const fetched = [];
+  const cache = { match: async (url) => "cached " + url, put: async () => {} };
+  runInNewContext(readFileSync("scripts/service-worker.js", "utf8"), {
+    self,
+    URL,
+    VERSION: "test",
+    PRECACHE: ["index.html", "assets/code.js"],
+    caches: { open: async () => cache },
+    fetch: async (request) => {
+      fetched.push(request.url);
+      if (!online) throw new TypeError("offline");
+      return { ok: true, body: "network " + request.url };
+    },
+  });
+  function match(path, mode) {
+    let response;
+    const request = { url: new URL(path, scope).href, method: "GET", mode, headers: new Headers() };
+    handlers.fetch({ request, respondWith: (result) => (response = result) });
+    return response;
+  }
+  assert.equal((await match("./", "navigate")).body, "network " + scope);
+  assert.equal(await match("assets/code.js", "cors"), "cached " + scope + "assets/code.js");
+  assert.deepEqual(fetched, [scope]);
+  online = false;
+  assert.equal(await match("./", "navigate"), "cached " + scope + "index.html");
+});

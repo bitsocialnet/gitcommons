@@ -118,6 +118,13 @@ export async function request(
   } = {},
 ) {
   const { allowMissing, asText, headers } = options;
+  function unreachable(cause: unknown): never {
+    if (signal.aborted) throw cause;
+    throw Object.assign(new Error("Unable to reach " + new URL(url).hostname + "."), {
+      unavailable: true,
+      cause,
+    });
+  }
   let response;
   try {
     response = await fetch(url, {
@@ -126,11 +133,7 @@ export async function request(
       credentials: "omit",
     });
   } catch (cause) {
-    if (signal.aborted) throw cause;
-    throw Object.assign(new Error("Unable to reach " + new URL(url).hostname + "."), {
-      unavailable: true,
-      cause,
-    });
+    unreachable(cause);
   }
   if (allowMissing && response.status === 404) return undefined;
   if (!response.ok) {
@@ -144,7 +147,15 @@ export async function request(
     }
     throw new Error(new URL(url).hostname + " returned HTTP " + response.status + ".");
   }
-  return asText ? response.text() : response.json();
+  // A body that stalls or breaks after the headers is a transport failure too.
+  // Malformed JSON is parsed outside this handler so it stays a distinct error.
+  let body;
+  try {
+    body = await response.text();
+  } catch (cause) {
+    unreachable(cause);
+  }
+  return asText ? body : JSON.parse(body);
 }
 
 function pilotOptions(repo: string) {

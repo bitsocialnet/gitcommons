@@ -5,7 +5,15 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { change, createPatch, editable, readEdit, reviewHash } from "../src/patch.ts";
+import {
+  change,
+  createPatch,
+  diffLines,
+  editable,
+  readEdit,
+  reviewHash,
+  validTitle,
+} from "../src/patch.ts";
 import { parseRoute } from "../src/project.ts";
 
 const repo = "bitsocialnet/gitcommons",
@@ -74,4 +82,24 @@ test("only safe regular text files can be edited", () => {
     { text: "mixed\r\nlines\n" },
   ])
     assert.equal(editable({ ...file, ...change }, path), false);
+});
+test("the diff preview keeps a trailing blank context line", async () => {
+  const before = "old\n\n",
+    edit = change(base(before), before, "new\n\n", "Edit");
+  const diff = await createPatch(before, edit);
+  assert.ok(diff.endsWith("+new\n \n"));
+  assert.deepEqual(diffLines(diff).slice(-3), ["-old", "+new", " "]);
+  assert.deepEqual(diffLines("a\nb"), ["a", "b"]);
+});
+test("the editor rejects review titles the link decoder would refuse", () => {
+  for (const title of ["Fix\treadme", "Fix\nreadme", "x".repeat(101), " "]) {
+    assert.equal(validTitle(title), false);
+    assert.throws(() => change(base("a"), "a", "b", title), /patch title/);
+  }
+  assert.ok(validTitle("Fix readme"));
+  const edit = change(base("a"), "a", "b", "  Fix readme  ");
+  const route = parseRoute(reviewHash(edit));
+  assert.equal(readEdit(route.repo, route.share).title, "Fix readme");
+  const token = reviewHash({ ...edit, title: "Fix\treadme" }).split("/").at(-1);
+  assert.throws(() => readEdit(repo, token), /Invalid or incomplete/);
 });

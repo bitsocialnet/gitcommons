@@ -187,3 +187,29 @@ test("discussion release links require valid CIDs and full commit IDs", () => {
     /Invalid resolution/,
   );
 });
+
+test("a response body that fails after the headers keeps the offline fallback", async (t) => {
+  const broken = (reason = new TypeError("network error")) =>
+    new Response(new ReadableStream({ start: (stream) => stream.error(reason) }));
+  let respond = () => broken();
+  t.mock.method(globalThis, "fetch", async () => respond());
+  const read = (repo, signal = new AbortController().signal) => loadManifest(repo, signal);
+  assert.deepEqual(await read("bitsocialnet/seedit"), {
+    community: address,
+    example: true,
+    offline: true,
+  });
+  await assert.rejects(read("other/repo"), /Unable to reach/);
+  respond = () => new Response("{");
+  await assert.rejects(read("bitsocialnet/seedit"), SyntaxError);
+  const controller = new AbortController();
+  const cancelled = new DOMException("Cancelled", "AbortError");
+  respond = () => {
+    controller.abort(cancelled);
+    return broken(cancelled);
+  };
+  await assert.rejects(
+    read("bitsocialnet/seedit", controller.signal),
+    (error) => error === cancelled,
+  );
+});

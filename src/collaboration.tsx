@@ -2,6 +2,7 @@ import type { Mirror, Route, Revision } from "./types.ts";
 import React from "react";
 import { CircleDot, GitPullRequest } from "lucide-react";
 import { mirrorHref } from "./project.ts";
+import { diffLines } from "./patch.ts";
 
 function identity(value: string) {
   return value?.replace(/^did:key:/, "").slice(0, 12) + "…";
@@ -10,17 +11,14 @@ function identity(value: string) {
 export function Diff({ diff }: { diff: string }) {
   return (
     <pre aria-label="Changes">
-      {diff
-        .trimEnd()
-        .split("\n")
-        .map((line, index) => (
-          <span
-            key={index}
-            className={line.startsWith("+") ? "added" : line.startsWith("-") ? "removed" : ""}
-          >
-            {line || " "}
-          </span>
-        ))}
+      {diffLines(diff).map((line, index) => (
+        <span
+          key={index}
+          className={line.startsWith("+") ? "added" : line.startsWith("-") ? "removed" : ""}
+        >
+          {line || " "}
+        </span>
+      ))}
     </pre>
   );
 }

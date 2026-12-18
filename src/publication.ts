@@ -47,3 +47,18 @@ export function frameAnswers(
     return;
   return data.challengeAnswers.length ? data.challengeAnswers : [""];
 }
+
+// The hooks end a publication on any challenge error key or reason, even an empty message,
+// and retry only a rejection that has neither. Returns the message for a terminal decline.
+export function challengeDecline(
+  result: { reason?: string; challengeErrors?: Record<string, string | undefined> },
+  questionSeen: boolean,
+) {
+  const errors = result.challengeErrors || {};
+  if (!result.reason && !Object.keys(errors).length && questionSeen) return;
+  return (
+    result.reason ||
+    Object.values(errors).filter(Boolean).join(" ") ||
+    "Community declined this publication."
+  );
+}

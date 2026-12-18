@@ -107,7 +107,9 @@ def collaborate(seed_run, reader_run, imported, checkout, rid, seed_id, reader_d
     author("rad", "sync", "--fetch", "--seed", seed_id)
     if objects(author, "issue")[0] != issue:
         raise RuntimeError("Contributor did not receive the issue.")
-    author("git", "switch", "-c", "recovery-example")
+    # The clone already has the source branch checked out, so never reuse its name.
+    topic = "recovery-example" if branch != "recovery-example" else "recovery-example-patch"
+    author("git", "switch", "-c", topic)
     if patch_file:
         author("git", "apply", "--check", str(patch_file))
         author("git", "apply", "--index", str(patch_file))
