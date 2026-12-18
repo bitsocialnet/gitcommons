@@ -5,17 +5,174 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#165b3c">
     <link rel="icon" href="./design/logo/gitcommons-favicon.svg">
+    <link rel="apple-touch-icon" href="./design/social/apple-touch-icon.png">
     <link rel="manifest" href="./manifest.webmanifest">
-    <meta name="description" content="GitCommons is the GitHub alternative nobody owns: peer-to-peer Git repositories, signed updates, patches and Bitsocial discussions, all in your browser.">
+    <title>GitCommons · The GitHub alternative nobody owns</title>
+    <meta name="description" content="GitCommons is a free, open source GitHub alternative nobody owns: peer-to-peer Git in your browser, live Radicle repositories and Bitsocial communities.">
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+    <meta name="application-name" content="GitCommons">
+    <link rel="canonical" href="https://gitcommons.org/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="GitCommons">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:url" content="https://gitcommons.org/">
+    <meta property="og:title" content="GitCommons · The GitHub alternative nobody owns">
+    <meta property="og:description" content="Peer-to-peer Git repositories, Radicle projects and Bitsocial communities. Free software that runs in your browser, with no company in the middle.">
+    <meta property="og:image" content="https://gitcommons.org/gitcommons-share.png">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="GitCommons: the GitHub alternative nobody owns. A Git branch graph runs through a forested valley.">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:site" content="@bitsocialnet">
+    <meta name="twitter:title" content="GitCommons · The GitHub alternative nobody owns">
+    <meta name="twitter:description" content="Peer-to-peer Git repositories, Radicle projects and Bitsocial communities. Free software that runs in your browser, with no company in the middle.">
+    <meta name="twitter:image" content="https://gitcommons.org/gitcommons-share.png">
+    <meta name="twitter:image:alt" content="GitCommons: the GitHub alternative nobody owns. A Git branch graph runs through a forested valley.">
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://bitsocial.net/#organization",
+            "name": "Bitsocial",
+            "url": "https://bitsocial.net/"
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://gitcommons.org/#website",
+            "url": "https://gitcommons.org/",
+            "name": "GitCommons",
+            "description": "A free, open source GitHub alternative nobody owns, built on Radicle and Bitsocial.",
+            "inLanguage": "en",
+            "publisher": { "@id": "https://bitsocial.net/#organization" }
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://gitcommons.org/#app",
+            "name": "GitCommons",
+            "url": "https://gitcommons.org/",
+            "description": "GitCommons is a peer-to-peer home for open source. Git repositories are created, signed and copied between browsers, any Radicle repository opens straight from its seeds, and each project's community lives on Bitsocial.",
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "Any",
+            "browserRequirements": "Requires JavaScript and a modern browser",
+            "isAccessibleForFree": true,
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+            "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+            "image": "https://gitcommons.org/gitcommons-share.png",
+            "publisher": { "@id": "https://bitsocial.net/#organization" },
+            "sameAs": ["https://github.com/bitsocialnet/gitcommons"]
+          },
+          {
+            "@type": "WebPage",
+            "@id": "https://gitcommons.org/#webpage",
+            "url": "https://gitcommons.org/",
+            "name": "GitCommons · The GitHub alternative nobody owns",
+            "description": "GitCommons is a free, open source GitHub alternative nobody owns: peer-to-peer Git in your browser, live Radicle repositories and Bitsocial communities.",
+            "inLanguage": "en",
+            "isPartOf": { "@id": "https://gitcommons.org/#website" },
+            "about": { "@id": "https://gitcommons.org/#app" },
+            "primaryImageOfPage": {
+              "@type": "ImageObject",
+              "url": "https://gitcommons.org/gitcommons-share.png",
+              "width": 1200,
+              "height": 630
+            }
+          }
+        ]
+      }
+    </script>
     <script>
       let theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       try { theme = localStorage.getItem("gitcommons.theme") || theme; } catch {}
       document.documentElement.dataset.theme = theme === "dark" ? "dark" : "light";
+      // The static home page below is for crawlers and the first paint; keep it off other routes.
+      if (/^#\/./.test(location.hash)) document.documentElement.dataset.route = "";
     </script>
-    <title>GitCommons</title>
+    <style>[data-route] [data-prerender] { display: none; }</style>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Static copy of the home page for crawlers and link readers that do not run JavaScript.
+         React replaces it on start. Keep its text in step with src/home.tsx and src/landing.tsx
+         (test/seo.test.js checks the headings). -->
+    <div id="root"><div data-prerender>
+      <header class="mast">
+        <div>
+          <a href="#/" class="brand" aria-label="GitCommons home">
+            <img class="light-logo" src="./design/logo/gitcommons-logo-on-light.svg" alt="GitCommons">
+            <img class="dark-logo" src="./design/logo/gitcommons-logo-on-dark.svg" alt="GitCommons">
+          </a>
+        </div>
+      </header>
+      <main class="landing">
+        <section class="landscape">
+          <div class="wrap">
+            <div class="intro">
+              <h1>The GitHub alternative <span>nobody owns.</span></h1>
+              <p>GitCommons is a peer-to-peer home for open source. Your code moves between peers as plain, signed Git, and any Radicle repository opens straight from its seeds. The community around it lives on Bitsocial. No company in the middle and no server holding your code.</p>
+              <div class="actions">
+                <a class="primary" href="#/new">New repository</a>
+                <a class="subtle" href="#/join">Get from a peer</a>
+              </div>
+              <p class="intro-note">Free software · Runs in your browser · Working prototype · <a href="#/rad">Browse Radicle</a></p>
+            </div>
+          </div>
+        </section>
+        <section class="l-section">
+          <div class="wrap">
+            <h2>Git is already decentralized. GitHub isn’t.</h2>
+            <p class="l-lead">Every clone of a Git repository is a complete copy, so the code was never what kept projects on GitHub. The lock-in is everything built around it: pull requests and issues, profiles and stars, discussions, sponsors and CI.</p>
+            <p class="l-lead">GitCommons rebuilds each of those layers on open peer-to-peer networks, so no company sits between a project and its community. Nobody can lock you out, sell your project or change the rules under you.</p>
+          </div>
+        </section>
+        <section class="l-section">
+          <div class="wrap">
+            <h2>Radicle for the code. Bitsocial for the community.</h2>
+            <p class="l-lead">Two open networks have each solved half of what a forge needs. GitCommons joins them instead of reinventing either one.</p>
+          </div>
+        </section>
+        <section class="l-section">
+          <div class="wrap">
+            <h2>From first commit to first contributor, with no server in between.</h2>
+            <p class="l-lead">GitCommons runs entirely in your browser. There is nothing to install, and you can start without an account.</p>
+            <ol>
+              <li><h3>Create</h3><p>Start a repository in your browser, import an existing branch, or copy any Radicle repository with its full history. Commits are real Git objects saved on your device, and the browser generates your publishing key.</p></li>
+              <li><h3>Share</h3><p>Send an invite. Peers copy the full history straight from your browser over WebRTC, then follow every signed update you publish.</p></li>
+              <li><h3>Contribute</h3><p>Anyone can edit a file in the browser, preview the diff and send a patch, or fork the project under their own key.</p></li>
+              <li><h3>Discuss</h3><p>Questions, feedback and patch reviews go to the project’s Bitsocial community, readable in GitCommons or any Bitsocial client.</p></li>
+            </ol>
+          </div>
+        </section>
+        <section class="l-section">
+          <div class="wrap">
+            <h2>Built so you never depend on anyone, including us.</h2>
+            <p class="l-lead">A forge is only independent if leaving costs nothing. Every guarantee below works today in this prototype.</p>
+            <ul>
+              <li><h3>Signed history</h3><p>Every update carries the publisher’s Ed25519 signature. Peers reject rollbacks, rewritten history and key changes before anything touches their copy.</p></li>
+              <li><h3>Your key is your identity</h3><p>Start without signing up. The optional Bitsocial account stores only an encrypted copy of your key, so the service cannot use it, and you can download the key and leave at any time.</p></li>
+              <li><h3>Encrypted key backup</h3><p>Save your publishing key as a passphrase-encrypted file (AES-256-GCM) and restore it on another device, even offline.</p></li>
+              <li><h3>Always-on seeders</h3><p>Keep a repository reachable from an open tab, or run the headless seeder on any machine with one command. Anyone can seed.</p></li>
+              <li><h3>Works offline</h3><p>The app caches itself after your first visit. Repositories, drafts and keys stay in your browser.</p></li>
+              <li><h3>Leave with everything</h3><p>Download a Git bundle and git clone it anywhere, or download GitCommons itself and run your own copy.</p></li>
+            </ul>
+          </div>
+        </section>
+        <section class="l-section">
+          <div class="wrap">
+            <h2>How GitCommons compares</h2>
+            <p class="l-lead">GitHub has the social layer, and one company owns all of it. Radicle has no owner but asks every contributor to run a node. GitCommons aims for both: no owner and nothing to install.</p>
+          </div>
+        </section>
+        <section class="l-section">
+          <div class="wrap">
+            <h2>Where GitCommons is going</h2>
+            <p class="l-lead">GitCommons is the developer client in <a href="https://bitsocial.net/#master-plan-phase-5">Phase 5 of the Bitsocial master plan</a>. Each stage ships when the network underneath it is ready.</p>
+            <p><a href="https://github.com/bitsocialnet/gitcommons">Read the source code and documents on GitHub</a></p>
+          </div>
+        </section>
+      </main>
+    </div></div>
     <noscript>Enable JavaScript to browse files, history and discussions. <a href="https://github.com/bitsocialnet/gitcommons">Read about GitCommons on GitHub.</a></noscript>
     <script type="module" src="./src/main.tsx"></script>
   </body>
