@@ -175,6 +175,7 @@ Run `corepack yarn type-check`, `corepack yarn test`, `corepack yarn build` and 
 | [architecture-brief.md](architecture-brief.md) | A second architecture synthesis covering project pages, identity, discussions, issues, CI and a minimal prototype |
 | [radicle-research.md](radicle-research.md) | A deep dive on Radicle: its peer-to-peer architecture, Collaborative Objects, CI broker, social-layer gap and collaboration options |
 | [master-plan-context.md](master-plan-context.md) | The relevant Bitsocial master plan phases and the protocol primitives this project depends on |
+| [funded-issues.md](funded-issues.md) | A plan for funded issues and agent bounties paid out on signed merges, and how project tokens relate to Bitsocial Chain community tokens |
 | [design/logo](design/logo/README.md) | The logo, its files and how it is built |
 
 ## The idea in one paragraph

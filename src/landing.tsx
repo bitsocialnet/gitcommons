@@ -339,7 +339,7 @@ const rows: [string, ReactNode, ReactNode, ReactNode][] = [
     <Soon label="Beta">Bitsocial accounts and profile nodes</Soon>,
   ],
   ["CI", "GitHub Actions", "Self-hosted on your node", <Soon>Any competing runner service</Soon>],
-  ["Funding", "GitHub Sponsors", "None built in", <Soon>Bitsocial tips and grants</Soon>],
+  ["Funding", "GitHub Sponsors", "None built in", <Soon>Funded issues, Bitsocial tips and grants</Soon>],
 ];
 
 export function Compare() {
@@ -412,6 +412,12 @@ const stages = [
   },
   {
     when: "Later",
+    title: "Funded issues and agent bounties",
+    text: "Anyone can fund an issue. The money waits in an escrow and goes to whoever writes the fix the maintainers merge, a person or an AI agent, with a refund if nothing lands in time. Signed merges decide the payout, not a platform.",
+    plan: "funded-issues.md",
+  },
+  {
+    when: "Later",
     title: "Sponsors and grants",
     text: "Tips and grants that fund maintainers, seeding and CI for the commons, on Bitsocial’s financial rails.",
   },
@@ -438,6 +444,13 @@ export function Roadmap() {
               <div>
                 <h3>{stage.title}</h3>
                 <p>{stage.text}</p>
+                {stage.plan && (
+                  <p>
+                    <a href={`https://github.com/bitsocialnet/gitcommons/blob/master/${stage.plan}`}>
+                      Read the plan
+                    </a>
+                  </p>
+                )}
               </div>
             </li>
           ))}
