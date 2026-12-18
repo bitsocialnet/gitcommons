@@ -1,0 +1,17 @@
+/* The stats panel's grid takes a dt/dd pair per row; contents keeps each pair on the grid. */
+.row {
+  display: contents;
+}
+
+.flagged {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.flagged code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
