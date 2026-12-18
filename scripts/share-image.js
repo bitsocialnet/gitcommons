@@ -19,7 +19,10 @@ try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
   await page.addInitScript(() => localStorage.setItem("gitcommons.theme", "light"));
   await page.goto(server.resolvedUrls.local[0]);
-  await page.waitForSelector(".landing .intro h1");
+  // index.html carries a static copy of the home page; wait until React has replaced it.
+  await page.waitForFunction(
+    () => !document.querySelector("[data-prerender]") && document.querySelector(".landing .valley"),
+  );
   await page.evaluate(
     ({ logo, tagline }) => {
       const style = document.createElement("style");
