@@ -1,6 +1,8 @@
 import type { Mirror, FileEntry, FileView, Commit, ReadmeData } from "./types.ts";
-import { getReplica, type Replica } from "./git/library.ts";
-import { defaultRepo, replicas } from "./project.ts";
+import { getReplica, snapshotKey, type Replica } from "./git/library.ts";
+import { defaultRepo, replicas, savedSnapshots, publicProject } from "./project.ts";
+import { publicBlob, publicJson, readProject } from "./git/public.ts";
+import { parseTree } from "./git/graph.ts";
 export const mirrorBase = (repo: string) =>
   repo === defaultRepo ? "./mirror/" : "./mirrors/" + repo + "/";
 const pageSize = 30;
@@ -26,29 +28,38 @@ async function object(copy: Replica, oid: string) {
   const { readObject } = await import("./git/pack.ts");
   return readObject((await packs.get(copy))!, copy.index, oid);
 }
-export async function localBlob(repo: string, oid?: string) {
-  const copy = await getReplica(repo);
+const localKey = (repo: string) => (replicas.has(repo) ? repo : snapshotKey(repo));
+export async function localBlob(repo: string, oid?: string, signal = new AbortController().signal) {
+  const origin = publicProject(repo);
+  if (origin && oid && !savedSnapshots.has(repo)) return publicBlob(origin, oid, signal);
+  const copy = await getReplica(localKey(repo));
   if (!oid) return copy.bundle;
   if (copy.index.get(oid)?.type !== "blob") throw new Error("This object is not a Git blob.");
   return new Blob([new Uint8Array(await object(copy, oid))], { type: "application/octet-stream" });
 }
 async function blob(repo: string, oid: string, signal: AbortSignal) {
-  return replicas.has(repo) ? localBlob(repo, oid) : read(blobUrl(repo, oid), signal);
+  return replicas.has(repo) || publicProject(repo)
+    ? localBlob(repo, oid, signal)
+    : read(blobUrl(repo, oid), signal);
 }
 async function json(repo: string, file: string, signal: AbortSignal) {
-  if (!replicas.has(repo)) return (await read(mirrorBase(repo) + file + ".json", signal)).json();
+  const origin = publicProject(repo);
+  if (origin && !savedSnapshots.has(repo)) return publicJson(origin, file, signal);
+  if (!origin && !replicas.has(repo))
+    return (await read(mirrorBase(repo) + file + ".json", signal)).json();
   signal.throwIfAborted();
-  const copy = await getReplica(repo);
+  const copy = await getReplica(localKey(repo));
   const [type, oid] = file.split("/");
   if (type === "history" && copy.project.head.sha === oid) return copy.history;
   if (type === "commits" && copy.roots.has(oid)) return { tree: copy.roots.get(oid) };
   if (type === "trees" && copy.index.get(oid)?.type === "tree") {
-    const { parseTree } = await import("./git/graph.ts");
     return parseTree(await object(copy, oid), copy.index);
   }
   throw new Error("This object is outside the saved Git branch.");
 }
 export async function loadMirrorProject(repo: string, signal: AbortSignal): Promise<Mirror> {
+  const origin = publicProject(repo);
+  if (origin) return savedSnapshots.get(repo) ?? readProject(origin);
   return replicas.get(repo) ?? json(repo, "project", signal);
 }
 

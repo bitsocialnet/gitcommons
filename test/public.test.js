@@ -1,0 +1,134 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { writeProject } from "../scripts/projects.js";
+import { verify } from "../src/git/identity.ts";
+import { checkedBundle } from "../src/git/sync.ts";
+import { bundlePath, publicJson, publicBlob, readBundle, readProject } from "../src/git/public.ts";
+import {
+  catalog,
+  hasProject,
+  parseRoute,
+  publicProject,
+  replicas,
+  savedSnapshots,
+} from "../src/project.ts";
+
+const repo = "bitsocialnet/5chan";
+
+async function fixture(t) {
+  const base = await mkdtemp(join(tmpdir(), "gc-public-"));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const source = join(base, "source");
+  const output = join(base, "projects");
+  await mkdir(source);
+  const git = (...args) =>
+    execFileSync(
+      "git",
+      [
+        "-C",
+        source,
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.net",
+        "-c",
+        "commit.gpgsign=false",
+        "-c",
+        "core.hooksPath=/dev/null",
+        ...args,
+      ],
+      { encoding: "utf8" },
+    ).trim();
+  git("init", "-q", "--template=", "-b", "master");
+  const versions = [];
+  for (let i = 0; i < 5; i++) {
+    const text =
+      Array.from({ length: 200 }, (_, j) => "An example row " + j).join("\n") + "\n" + i + "\n";
+    await writeFile(join(source, "readme.md"), text);
+    git("add", "readme.md");
+    git("commit", "-qm", "Version " + i);
+    versions.push({ head: git("rev-parse", "HEAD"), text });
+  }
+  const head = versions.at(-1).head;
+  git("switch", "-qc", "private");
+  await writeFile(join(source, "private"), "unpublished");
+  git("add", "private");
+  git("commit", "-qm", "Private");
+  const origin = await writeProject(repo, source, head, output);
+  return { origin, versions, base, source, output, git };
+}
+
+test("the public export pins one branch, supports sparse history and never includes the active private branch", async (t) => {
+  const { origin, versions, base, git, source, output } = await fixture(t);
+  assert.equal(origin.repo, repo);
+  assert.equal(origin.head, versions.at(-1).head);
+  await verify(origin);
+  const signal = new AbortController().signal;
+  const requests = [];
+  let corrupt = false;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const data = await readFile(join(base, url));
+    const range = options.headers?.Range;
+    if (!range) return new Response(data);
+    requests.push(range);
+    const [, from, to] = range.match(/^bytes=(\d+)-(\d+)$/);
+    const body = data.subarray(Number(from), Number(to) + 1);
+    if (corrupt) body[0] ^= 1;
+    return new Response(body, {
+      status: 206,
+      headers: { "Content-Range": "bytes " + from + "-" + to + "/" + data.length },
+    });
+  });
+  const project = await readProject(origin);
+  assert.deepEqual(
+    project.snapshot.entries.map((e) => e.name),
+    ["readme.md"],
+  );
+  assert.equal(project.snapshot.count, 5);
+  assert.equal(requests.length, 0);
+  assert.equal((await publicJson(origin, "history/" + origin.head, signal)).length, 5);
+  for (const { head, text } of versions) {
+    const { tree } = await publicJson(origin, "commits/" + head, signal);
+    const [entry] = await publicJson(origin, "trees/" + tree, signal);
+    assert.equal(await (await publicBlob(origin, entry.oid, signal)).text(), text);
+  }
+  assert.ok(requests.length > 0);
+  await assert.rejects(
+    publicJson(origin, "commits/" + git("rev-parse", "HEAD"), signal),
+    /outside/,
+  );
+  const file = await readBundle(origin, signal, () => {});
+  assert.equal((await checkedBundle(file, origin)).graph.history.length, 5);
+  corrupt = true;
+  await assert.rejects(publicBlob(origin, project.snapshot.entries[0].oid, signal));
+  assert.equal(git("branch", "--show-current"), "private");
+  assert.equal(git("status", "--porcelain"), "");
+  await assert.rejects(writeProject(repo, source, versions[0].head, output, origin), /discard/);
+  assert.deepEqual(
+    await readFile(join(base, bundlePath(origin))),
+    Buffer.from(await file.arrayBuffer()),
+  );
+});
+
+test("the public route works before import without overriding a user's publisher", (t) => {
+  const base = "#/" + repo;
+  catalog[repo] = { repo, head: "latest" };
+  t.after(() => {
+    delete catalog[repo];
+    savedSnapshots.delete(repo);
+    replicas.delete(repo);
+  });
+  assert.equal(hasProject(repo), true);
+  assert.equal(parseRoute(base).tab, "files");
+  assert.equal(parseRoute(base + "/patches/share/abc").share, "abc");
+  assert.equal(publicProject(repo).head, "latest");
+  savedSnapshots.set(repo, { snapshot: { origin: { repo, head: "offline" } } });
+  assert.equal(publicProject(repo).head, "offline");
+  replicas.set(repo, { replica: { publisher: true } });
+  assert.equal(publicProject(repo), undefined);
+  assert.equal(hasProject(repo), true);
+});

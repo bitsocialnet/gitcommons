@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 import { nodePolyfills } from "vite-plugin-node-polyfills";
 import { SHARE_IMAGE, llmsTxt, robotsTxt, sitemapXml } from "./scripts/seo.js";
@@ -57,6 +57,12 @@ export default defineConfig(({ command, isPreview }) => ({
     }),
   ],
   resolve: { alias: { "node-fetch": "isomorphic-fetch" } },
-  define: { __MIRRORS__: "[]", __dirname: '""' },
+  define: {
+    __MIRRORS__: "[]",
+    __PUBLIC_PROJECTS__: existsSync(".public-projects/catalog.json")
+      ? readFileSync(".public-projects/catalog.json", "utf8")
+      : "{}",
+    __dirname: '""',
+  },
   build: { target: "esnext" },
 }));

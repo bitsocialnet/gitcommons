@@ -1,7 +1,7 @@
 {
   "framework": "vite",
   "installCommand": "corepack yarn install --immutable",
-  "buildCommand": "corepack yarn build",
+  "buildCommand": "corepack yarn build:public",
   "outputDirectory": "dist",
   "redirects": [
     { "source": "/:path*", "has": [{ "type": "host", "value": "www.gitcommons.org" }], "destination": "https://gitcommons.org/:path*", "permanent": true }

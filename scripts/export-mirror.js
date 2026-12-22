@@ -48,7 +48,7 @@ function fields(bytes) {
 }
 
 // Give Git only the selected public branch. Never create or modify refs in the source.
-function bundle(repository, branch, sha, directory) {
+export function bundle(repository, branch, sha, directory) {
   const bare = path.join(directory, "..", "bundle.git");
   const ref = "refs/heads/" + branch;
   git(repository, "check-ref-format", ref);
@@ -64,6 +64,7 @@ function bundle(repository, branch, sha, directory) {
   const filename = path.resolve(directory, sha + ".bundle");
   git(bare, "bundle", "create", filename, "HEAD", ref);
   git(bare, "bundle", "verify", filename);
+  return filename;
 }
 
 function writeSnapshot(repository, project, directory) {

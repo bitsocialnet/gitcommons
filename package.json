@@ -12,9 +12,11 @@
     "type-check": "tsc --noEmit",
     "seed": "node scripts/seed.js",
     "mirror": "node scripts/mirror.js",
+    "projects": "node scripts/projects.js",
     "start": "node scripts/start-dev.js",
     "dev": "node scripts/offline.js .peer-app --dev && vite",
-    "build": "vite build && node scripts/offline.js dist",
+    "build": "node scripts/projects.js --ensure && vite build && node scripts/offline.js dist",
+    "build:public": "node scripts/projects.js && yarn build",
     "preview": "vite preview",
     "test:p2p": "node scripts/test-browser.js",
     "test": "node --test test/*.test.js"

@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { offline } from "./offline.js";
+import { ensureProjects } from "./projects.js";
 import {
   appName,
   ensurePortlessProxy,
@@ -24,6 +25,7 @@ console.log(
   "Note: yarn start runs Vite/React in development mode. Use yarn build and yarn preview for production-like local checks.",
 );
 
+await ensureProjects();
 await offline(".peer-app", true);
 
 const command = getLocalServerCommand();

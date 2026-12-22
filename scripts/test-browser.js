@@ -1,6 +1,6 @@
 import { WebSocketServer } from "ws";
 import { setTimeout as delay } from "node:timers/promises";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -223,7 +223,69 @@ async function recover(page, path, expected) {
   assert.equal(restored.origin.signature, expected.signature);
   assert.equal(restored.origin.publicKey, expected.publicKey);
 }
+async function publicProjects() {
+  const [source, reader] = await Promise.all([client(), client()]);
+  const repo = "bitsocialnet/gitcommons";
+  const project = url + "#/" + repo + "/files";
+  const transfers = [];
+  source.on("response", (response) => {
+    if (response.url().endsWith("branch.bundle")) transfers.push(response.status());
+  });
+  await source.getByRole("link", { name: "Explore GitCommons" }).click();
+  await source.waitForSelector(".file-list");
+  assert.deepEqual(transfers, []);
+  await click(source, "README.md");
+  await source.waitForSelector(".blob-source");
+  assert.ok(transfers.length && transfers.every((status) => status === 206));
+  await source.getByRole("button", { name: /^Save offline/ }).click();
+  await source.getByText("Verified offline copy").waitFor();
+  assert.equal((await inspect(source, repo)).origin, undefined);
+  const digest = await hash(source);
+  await click(source, "Share this snapshot");
+  await click(source, "Start seeding");
+  await source.getByText("Stop seeding").waitFor();
+  await source.reload();
+  await source.getByText("Stop seeding").waitFor();
+
+  // No HTTP Git access for the recipient, even to a single pack record.
+  const forbidden = [];
+  await reader.context().route("**/projects/**", (route) => {
+    forbidden.push(route.request().url());
+    return route.abort();
+  });
+  await reader.goto(project);
+  await reader.locator(".public-bar summary").click();
+  await reader.getByRole("button", { name: /Connect to peers/ }).click();
+  await reader.getByText("Verified offline copy").waitFor({ timeout: 35000 });
+  // The recipient disconnects before verifying the bytes.
+  await source.getByText(/Seeding · \d+ connected · [1-9].* served/).waitFor();
+  await click(source, "Stop seeding");
+  await source.context().close();
+  await reader.context().setOffline(true);
+  await reader.reload();
+  await reader.waitForSelector(".file-list");
+  assert.deepEqual(await hash(reader), digest);
+  await click(reader, "README.md");
+  await reader.waitForSelector(".blob-source");
+  await click(reader, "History");
+  await reader.waitForSelector(".history-list li");
+  assert.deepEqual(forbidden, []);
+
+  const download = reader.waitForEvent("download");
+  await click(reader, "Download Git bundle");
+  const file = join(dir, "gitcommons.bundle");
+  await (await download).saveAs(file);
+  const clone = join(dir, "checkout");
+  execFileSync("git", ["clone", "--quiet", "--template=", file, clone]);
+  execFileSync("git", ["-C", clone, "fsck", "--full"]);
+  const head = execFileSync("git", ["-C", clone, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  assert.equal(await reader.locator(".snapshot-summary code").getAttribute("title"), head);
+  await reader.context().close();
+  console.log("Passed public project, Range reads, WebRTC without HTTP Git, offline browsing and git fsck", head);
+}
 try {
+  await publicProjects();
+  announcements = 0;
   const [a, b, c, d, e, f] = await Promise.all(Array.from({ length: 6 }, () => client()));
   await server.close();
   stopped = true;

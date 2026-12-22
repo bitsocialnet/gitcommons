@@ -68,7 +68,7 @@ function readmeContent(html: string, repo: string, branch?: string | null, mirro
         if (image) {
           const oid = mirror.images?.[local];
           if (!/^[0-9a-f]{40}$/.test(oid)) throw new Error();
-          if (mirror.replica) {
+          if (mirror.replica || mirror.snapshot) {
             el.removeAttribute(attr);
             el.setAttribute("data-oid", oid);
           } else el.setAttribute(attr, blobUrl(repo, oid));
@@ -152,11 +152,12 @@ export default function Readme({
   );
   const article = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!mirror?.replica || !article.current) return;
+    if ((!mirror?.replica && !mirror?.snapshot) || !article.current) return;
+    const controller = new AbortController();
     const urls: string[] = [];
     let active = true;
     for (const img of article.current.querySelectorAll<HTMLImageElement>("img[data-oid]")) {
-      void localBlob(repo, img.dataset.oid)
+      void localBlob(repo, img.dataset.oid, controller.signal)
         .then((file) => {
           if (!active) return;
           const url = URL.createObjectURL(file);
@@ -167,6 +168,7 @@ export default function Readme({
     }
     return () => {
       active = false;
+      controller.abort();
       for (const url of urls) URL.revokeObjectURL(url);
     };
   }, [repo, html, mirror]);

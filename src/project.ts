@@ -1,5 +1,7 @@
 import type { Config, Latest, Meta, ReadmeData, Route, Mirror } from "./types.ts";
+import type { Origin } from "./git/identity.ts";
 declare const __MIRRORS__: string[];
+declare const __PUBLIC_PROJECTS__: Record<string, Origin>;
 import seedit from "../examples/seedit/gitcommons.json" with { type: "json" };
 import fivechan from "../examples/5chan/gitcommons.json" with { type: "json" };
 import snapshots from "../examples/repository-snapshots.json" with { type: "json" };
@@ -12,8 +14,24 @@ export const mirrors =
   typeof __MIRRORS__ !== "undefined" ? __MIRRORS__ : ["bitsocialnet/gitcommons"];
 export const defaultRepo = mirrors[0] ?? "bitsocialnet/gitcommons";
 export const replicas = new Map<string, Mirror>();
-export const hasProject = (repo: string) => mirrors.includes(repo) || replicas.has(repo);
-export const projects = () => [...replicas.keys(), ...mirrors];
+export const savedSnapshots = new Map<string, Mirror>();
+// Pre-existing personal copies always keep their names and publishing keys.
+export const catalog =
+  mirrors.length || typeof __PUBLIC_PROJECTS__ === "undefined" ? {} : __PUBLIC_PROJECTS__;
+if (typeof document !== "undefined" && document.documentElement.hasAttribute("data-portable")) {
+  for (const [name, origin] of Object.entries(catalog)) {
+    if (origin.size > 8 * 1048576) delete catalog[name];
+  }
+}
+export const publicProject = (repo: string) =>
+  replicas.has(repo) || mirrors.includes(repo)
+    ? undefined
+    : (savedSnapshots.get(repo)?.snapshot?.origin ?? catalog[repo]);
+export const hasProject = (repo: string) =>
+  mirrors.includes(repo) || replicas.has(repo) || !!publicProject(repo);
+export const projects = () => [
+  ...new Set([...replicas.keys(), ...mirrors, ...Object.keys(catalog), ...savedSnapshots.keys()]),
+];
 export function mirrorHref(repo: string, tab = "files", rev?: string, path = "") {
   const base = "#/" + repo + "/" + tab;
   if (!rev && !path) return base;

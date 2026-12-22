@@ -49,7 +49,9 @@ URLs do not support the browser modules and service worker.
 Discussions need reachable Bitsocial peers. Direct pairing needs a reachable
 WebRTC peer. Automatic discovery uses public trackers and STUN.
 This archive excludes browser repositories, personal drafts and accounts.
-Optional snapshot builds include the exported files and history. Keep local demo archives private.
+The portable app includes small public projects. Export larger branches
+separately. Optional static mirror builds include the exported files and
+history. Keep local demo archives private.
 `;
 
 export async function offline(directory, dev = false) {
@@ -58,6 +60,21 @@ export async function offline(directory, dev = false) {
   for (const ext of ["png", "svg"])
     copyFileSync("design/logo/gitcommons-app-icon-square." + ext, path("icon." + ext));
   writeFileSync(path("manifest.webmanifest"), JSON.stringify(manifest));
+  const projects = [];
+  const portableProjects = [];
+  const catalog = ".public-projects/catalog.json";
+  if (existsSync(catalog) && !existsSync(path("mirror"))) {
+    for (const { digest, size } of Object.values(JSON.parse(readFileSync(catalog)))) {
+      if (!/^[0-9a-f]{64}$/.test(digest)) throw new Error("Invalid public project digest.");
+      mkdirSync(path("projects/" + digest), { recursive: true });
+      for (const filename of ["project.json", "history.json", "index.json", "branch.bundle"]) {
+        const file = digest + "/" + filename;
+        copyFileSync(".public-projects/" + file, path("projects/" + file));
+        projects.push("projects/" + file);
+        if (size <= 8 * 1048576) portableProjects.push("projects/" + file);
+      }
+    }
+  }
   if (dev) return;
   const shell = [
     "index.html",
@@ -66,8 +83,8 @@ export async function offline(directory, dev = false) {
     "manifest.webmanifest",
     ...JSON.parse(readFileSync(path("site-assets.json"))),
   ];
-  const precache = [...shell];
-  const files = [...shell];
+  const precache = [...shell, ...projects.filter((file) => file.endsWith("/project.json"))];
+  const files = [...shell, ...portableProjects];
   for (const root of ["mirror", "mirrors"]) {
     if (!existsSync(path(root))) continue;
     const groups = new Map();
@@ -107,15 +124,17 @@ export async function offline(directory, dev = false) {
   const hash = createHash("sha256").update(worker);
   for (const file of precache.sort()) hash.update(file).update(readFileSync(path(file)));
   const version = hash.digest("hex").slice(0, 20);
-  writeFileSync(
-    path("sw.js"),
-    'const VERSION="' + version + '", PRECACHE=' + JSON.stringify(precache) + ";\n" + worker,
-  );
+  const script = (version, urls) =>
+    'const VERSION="' + version + '", PRECACHE=' + JSON.stringify(urls) + ";\n" + worker;
+  writeFileSync(path("sw.js"), script(version, precache));
   const zip = new ZipFile();
   zip.on("error", (e) => zip.outputStream.destroy(e));
   const done = pipeline(zip.outputStream, createWriteStream(path("gitcommons.zip")));
   zip.addBuffer(Buffer.from(guide), "START.txt");
-  for (const file of [...files, "sw.js"]) {
+  zip.addBuffer(Buffer.from(script(version + "-portable", precache.filter(
+    file => !file.startsWith("projects/") || portableProjects.includes(file),
+  ))), "sw.js");
+  for (const file of files) {
     if (file === "index.html")
       zip.addBuffer(
         Buffer.from(readFileSync(path(file), "utf8").replace("<html ", "<html data-portable ")),

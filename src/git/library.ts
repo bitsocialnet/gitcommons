@@ -1,7 +1,7 @@
 import { openDB, type DBSchema } from "idb";
 import type { Index } from "./pack.ts";
 import type { Commit, Mirror } from "../types.ts";
-import { mirrors, replicas } from "../project.ts";
+import { mirrors, replicas, savedSnapshots } from "../project.ts";
 
 import { checkAdvance } from "./sync.ts";
 import type { Origin, Vault } from "./identity.ts";
@@ -40,7 +40,31 @@ export async function remember() {
   try {
     for (const p of await db.getAll("projects")) {
       if (p.replica && !mirrors.includes(p.replica.repo)) replicas.set(p.replica.repo, p);
+      if (p.snapshot && !mirrors.includes(p.snapshot.origin.repo))
+        savedSnapshots.set(p.snapshot.origin.repo, p);
     }
+  } finally {
+    db.close();
+  }
+}
+// The prefix cannot appear in owner/repo. Catalog snapshots are read-only and
+// never share a database key with a personal repository or a publisher vault.
+export const snapshotKey = (repo: string) => "@" + repo;
+export async function saveSnapshot(copy: Replica) {
+  const { origin } = copy.project.snapshot!;
+  const key = snapshotKey(origin.repo);
+  const db = await database();
+  try {
+    const tx = db.transaction(["projects", "copies"], "readwrite");
+    const projects = tx.objectStore("projects");
+    const previous = (await projects.get(key))?.snapshot?.origin;
+    if (previous && (previous.branch !== origin.branch || !copy.roots.has(previous.head)))
+      throw new Error("This snapshot would discard saved history. Your previous copy was kept.");
+    await Promise.all([
+      projects.put(copy.project, key),
+      tx.objectStore("copies").put(copy, key),
+      tx.done,
+    ]);
   } finally {
     db.close();
   }
@@ -135,7 +159,10 @@ let loaded:
     }
   | undefined;
 export function getReplica(repo: string) {
-  const { digest, signature, publisher } = replicas.get(repo)?.replica ?? {};
+  const snapshot = repo.startsWith("@") ? savedSnapshots.get(repo.slice(1))?.snapshot : undefined;
+  const { digest, signature, publisher } = snapshot
+    ? { ...snapshot.origin, publisher: false }
+    : (replicas.get(repo)?.replica ?? {});
   if (!digest) throw new Error("Repository is not saved on this device.");
   if (
     loaded?.digest !== digest ||
@@ -146,7 +173,9 @@ export function getReplica(repo: string) {
     const copy = database().then(async (db) => {
       try {
         const record = await db.get("copies", repo);
-        const saved = record?.project.replica;
+        const saved = record?.project.snapshot
+          ? { ...record.project.snapshot.origin, publisher: false }
+          : record?.project.replica;
         if (
           saved?.digest !== digest ||
           saved.signature !== signature ||

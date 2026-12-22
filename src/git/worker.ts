@@ -1,9 +1,10 @@
-import { save, state, type Origin } from "./library.ts";
-import { check } from "./pack.ts";
+import { save, saveSnapshot, state, type Origin } from "./library.ts";
+import { check, readObject } from "./pack.ts";
 import { signBranch, compatible, verify, checkOwner, type Owner } from "./identity.ts";
 import { checkedBundle, checkAdvance, preservesRecords } from "./sync.ts";
 import { repackUpdate } from "./create.ts";
 import type { Mirror } from "../types.ts";
+import { parseTree } from "./graph.ts";
 
 self.onmessage = async ({
   data,
@@ -15,10 +16,33 @@ self.onmessage = async ({
     anchor?: Origin;
     recovery?: Owner;
     create?: boolean;
+    snapshot?: Origin;
   };
 }) => {
   try {
     const { repo, invite, anchor, recovery, create } = data;
+    if (data.snapshot) {
+      const origin = await verify(data.snapshot);
+      check(origin.repo === repo, "Wrong public project.");
+      const { bytes, graph } = await checkedBundle(data.bundle, origin, (progress) =>
+        self.postMessage({ progress }),
+      );
+      const { history, index, roots, images, config } = graph;
+      const { sha, author, date, subject } = history[0];
+      const root = roots.get(sha)!;
+      const entries = parseTree(readObject(new Uint8Array(bytes), index, root), index);
+      const project: Mirror = {
+        name: repo.split("/")[1],
+        defaultBranch: graph.branch,
+        images,
+        config,
+        head: { sha, author, date, subject },
+        snapshot: { origin, count: history.length, root, entries },
+      };
+      await saveSnapshot({ bundle: new Blob([bytes]), project, history, index, roots });
+      self.postMessage({ project });
+      return;
+    }
     const { copy, owner, vault } = await state(repo);
     // save() rejects the write if a copy appears after this read.
     check(!create || !copy, "This name is already in use on this device. Choose another.");

@@ -8,7 +8,14 @@ import {
   MessagesSquare,
   Search,
 } from "lucide-react";
-import { examples, projects, hasProject, mirrorHref } from "./project.ts";
+import {
+  examples,
+  projects,
+  hasProject,
+  mirrorHref,
+  publicProject,
+  savedSnapshots,
+} from "./project.ts";
 import { loadMirrorProject } from "./snapshot.ts";
 import { useResource } from "./resource.tsx";
 import { Compare, Faq, Flow, Guarantees, Halves, Roadmap, Why } from "./landing.tsx";
@@ -129,7 +136,7 @@ function Valley() {
     </svg>
   );
 }
-const descriptions: Record<string, string> = {
+export const descriptions: Record<string, string> = {
   "bitsocialnet/gitcommons": "A home for open source projects you can take with you.",
   "bitsocialnet/5chan": "A peer-to-peer imageboard built on Bitsocial.",
   "bitsocialnet/seedit": "Community forums and link sharing on Bitsocial.",
@@ -157,9 +164,18 @@ function Repository({ repo }: { repo: string }) {
           ? data.replica.count +
             (data.replica.count === 1 ? " commit" : " commits") +
             " · saved on device"
-          : descriptions[repo] || data?.description || data?.head.subject}
+          : data?.snapshot
+            ? data.head.subject
+            : descriptions[repo] || data?.description || data?.head.subject}
       </p>
       <div className="repo-links">
+        {data?.snapshot && (
+          <small>
+            {savedSnapshots.has(repo)
+              ? "Saved offline"
+              : data.snapshot.count.toLocaleString() + " commits"}
+          </small>
+        )}
         {data && (
           <a href={mirrorHref(repo, "history", data.head.sha)} title={data.head.subject}>
             <code>{data.head.sha.slice(0, 8)}</code>
@@ -210,10 +226,11 @@ export function Home({ open }: { open: () => void }) {
     document.title = "GitCommons · The GitHub alternative nobody owns";
   }, []);
   const saved = projects();
+  const source = publicProject("bitsocialnet/gitcommons");
   const directory = (
     <section className="wrap directory" id="repositories" aria-labelledby="repositories-title">
       <div className="directory-head">
-        <h2 id="repositories-title">{saved.length ? "Your repositories" : "Start a repository"}</h2>
+        <h2 id="repositories-title">{saved.length ? "Repositories" : "Start a repository"}</h2>
         <a className="subtle" href="#/recover">
           Restore signing key
         </a>
@@ -269,21 +286,31 @@ export function Home({ open }: { open: () => void }) {
               The GitHub alternative <span>nobody owns.</span>
             </h1>
             <p>
-              GitCommons is a peer-to-peer home for open source. Your code moves between peers as
-              plain, signed Git, and any Radicle repository opens straight from its seeds. The
-              community around it lives on Bitsocial. No company in the middle and no server holding
-              your code.
+              Explore real Git history, suggest a change and keep a project online for others. All
+              from your browser, without signing up.
             </p>
             <div className="actions">
-              <a className="primary" href="#/new">
-                New repository <ArrowRight size={18} />
+              {source && (
+                <a className="primary" href={mirrorHref(source.repo)}>
+                  Explore GitCommons <ArrowRight size={18} />
+                </a>
+              )}
+              <a className={source ? "subtle" : "primary"} href="#/new">
+                New repository
               </a>
-              <a className="subtle" href="#/join">
-                <Download size={17} /> Get from a peer
-              </a>
+              {!source && (
+                <a className="subtle" href="#/join">
+                  Get from a peer
+                </a>
+              )}
             </div>
             <p className="intro-note">
-              Free software · Runs in your browser · Working prototype ·{" "}
+              Working prototype ·{" "}
+              {source && (
+                <>
+                  <a href="#/join">Get from a peer</a> ·{" "}
+                </>
+              )}
               <a href="#/rad">Browse Radicle</a> ·{" "}
               <button onClick={() => jump("why")}>
                 How it works <ArrowDown size={14} aria-hidden="true" />

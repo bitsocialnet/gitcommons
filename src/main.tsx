@@ -24,7 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { Settings, Theme } from "./settings.tsx";
-import { Home } from "./home.tsx";
+import { Home, descriptions } from "./home.tsx";
 import { AccountButton, SignInHost } from "./accounts/sign-in.tsx";
 import { Profile, PROFILE_ROUTE } from "./accounts/profile.tsx";
 import { parseRadRoute, radHref } from "./radicle/route.ts";
@@ -41,6 +41,8 @@ import {
   mirrors,
   projects,
   hasProject,
+  publicProject,
+  savedSnapshots,
   replicas,
   mirrorHref,
   parseRoute,
@@ -48,7 +50,8 @@ import {
 } from "./project.ts";
 import { Notice, useResource } from "./resource.tsx";
 import { resume, useSession } from "./git/pins.ts";
-import { remember } from "./git/library.ts";
+import { remember, snapshotKey } from "./git/library.ts";
+import { PublicBar } from "./git/public-bar.tsx";
 import { loadMirrorProject } from "./snapshot.ts";
 import { MirrorBrowser, DownloadGit } from "./mirror.tsx";
 import Readme from "./readme.tsx";
@@ -142,7 +145,7 @@ function OpenRepo({ dialog }: { dialog: React.RefObject<HTMLDialogElement | null
           <FolderGit2 size={18} />
           {repo}
           <span className="mirror-badge">
-            {replicas.has(repo) ? "On device" : mirrors.includes(repo) ? "Mirror" : "Community"}
+            {replicas.has(repo) || savedSnapshots.has(repo) ? "On device" : publicProject(repo) ? "Public" : mirrors.includes(repo) ? "Mirror" : "Community"}
           </span>
           <ChevronRight size={16} />
         </a>
@@ -386,7 +389,9 @@ function ProjectLayout({
           {mirror ? (
             <span className="source-label">
               <Network size={14} />{" "}
-              {mirror.replica
+              {mirror.snapshot
+                ? savedSnapshots.has(repo) ? "Saved offline" : "Public snapshot"
+                : mirror.replica
                 ? "Saved on device"
                 : mirror.demo
                   ? "Local Radicle demo"
@@ -401,6 +406,7 @@ function ProjectLayout({
           )}
         </div>
       </header>
+      {mirror?.snapshot && <PublicBar key={mirror.head.sha} snapshot={mirror.snapshot} />}
       {mirror?.replica && (
         <div className="peer-bar">
           <span>
@@ -532,7 +538,16 @@ function RemoteProject({ route }: { route: Route }) {
 }
 function LocalProject({ route }: { route: Route }) {
   const project = useResource(loadMirrorProject, route.repo);
-  const mirror = project.data;
+  const [, rerender] = useState(0);
+  useEffect(() => {
+    function refreshed(event: Event) {
+      if ((event as CustomEvent).detail === snapshotKey(route.repo)) rerender(n => n + 1);
+    }
+    window.addEventListener("gitcommons-saved", refreshed);
+    return () => window.removeEventListener("gitcommons-saved", refreshed);
+  }, [route.repo]);
+  const mirror = (publicProject(route.repo) && savedSnapshots.get(route.repo)) || project.data;
+  const current = mirror && mirror !== project.data ? { data: mirror, retry: project.retry, error: undefined } : project;
   const head = mirror?.head;
   const example = examples[route.repo];
   const config = mirror?.config || (example && { ...example, example: true });
@@ -540,7 +555,7 @@ function LocalProject({ route }: { route: Route }) {
     ...project,
     data: mirror && {
       name: mirror.name,
-      description: mirror.description,
+      description: mirror.description ?? (mirror.snapshot && descriptions[route.repo]),
       default_branch: mirror.defaultBranch,
     },
   };
@@ -587,13 +602,13 @@ function LocalProject({ route }: { route: Route }) {
           <Onboarding repo={route.repo} />
         )
       ) : (
-        <MirrorBrowser community={config?.community} route={route} project={project} />
+        <MirrorBrowser community={config?.community} route={route} project={current} />
       )}
     </ProjectLayout>
   );
 }
 function Project({ route }: { route: Route }) {
-  if (!mirrors.length && !replicas.has(route.repo) && !examples[route.repo])
+  if (!mirrors.length && !hasProject(route.repo) && !examples[route.repo])
     return (
       <main className="peer-page">
         <h1>Get a copy of {route.repo}</h1>
@@ -723,8 +738,8 @@ function App() {
       )}
       <footer>
         <span>GitCommons</span>
-        <a href="https://github.com/bitsocialnet/gitcommons">
-          Project source <ExternalLink size={12} />
+        <a href={publicProject("bitsocialnet/gitcommons") ? mirrorHref("bitsocialnet/gitcommons") : "https://github.com/bitsocialnet/gitcommons"}>
+          Project source {!publicProject("bitsocialnet/gitcommons") && <ExternalLink size={12} />}
         </a>
       </footer>
       <OpenRepo dialog={dialog} />

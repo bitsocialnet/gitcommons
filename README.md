@@ -30,7 +30,7 @@ The likely architecture combines a Git-native peer-to-peer code layer with Bitso
 
 ## Run GitCommons
 
-Use Node 22.24.0 (see `.nvmrc`) and Corepack to run GitCommons.
+Use the Node version in `.nvmrc` and Corepack to run GitCommons.
 
 ```sh
 corepack yarn install --immutable
@@ -40,6 +40,16 @@ corepack yarn start
 The dev server runs via [Portless](https://github.com/vercel-labs/portless). Open the URL it prints. On `main` or `master` that is https://gitcommons.localhost while the route is free. Other branches, or a busy route, get a different `.localhost` hostname, which is a separate origin. To bypass Portless and use plain Vite, run `PORTLESS=0 corepack yarn start`.
 
 The default app needs no Git server, GitHub API, repository registry or prebuilt mirror. Each browser origin has its own IndexedDB library. The app works on HTTPS or localhost.
+
+### Explore the public projects
+
+Open **Explore GitCommons** to browse the project's public source. A full checkout includes a pinned public commit by default. A shallow checkout or source archive can still run the peer tools. To refresh all three pilots from GitHub, run `corepack yarn projects` before starting the development server, or `corepack yarn build:public` followed by `corepack yarn preview`. For local testing with existing public checkouts, `corepack yarn projects --local ..` reads the three sibling repositories’ `origin/master` refs. Use that option only with trusted public clones.
+
+The public build fetches GitCommons, 5chan and Seedit anonymously and verifies complete Git bundles before replacing the generated catalog. Refreshes happen at build time. No credentials, webhooks or runtime GitHub requests are required for those files. A failed refresh leaves the previous catalog in place. A fresh build trusts the public upstream. A subsequent local refresh and an update to a browser's saved copy both require the old commit to be reachable.
+
+Browsing uses byte ranges from the static host to read individual Git objects. **Save offline** verifies the full default branch in a worker and stores it separately from personal repositories and keys. If a local repository already has the same name, it takes precedence. The portable ZIP includes small public projects up to 8 MiB per bundle. Export larger copies separately.
+
+**Share this snapshot** lets browsers seed the public copy across visits or download a read-only seeder file. A second visitor can choose **Get from peers** for the same snapshot. A project page shows direct connections to this browser, not a network-wide count. The site selects the revision. Each export uses a one-time snapshot signing key, separate from any maintainer identity. A new build can create a new peer group even for the same Git commit. Use **Update copy** to move to it. Personal signed branches and their long-lived invites still work independently.
 
 ### Replicate a repository
 

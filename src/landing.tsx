@@ -394,17 +394,23 @@ const stages = [
   {
     when: "Now",
     title: "Working prototype",
-    text: "Repositories in the browser, peer-to-peer branches with signed updates, browser patches, Bitsocial discussions, headless seeders, and live browsing and cloning of any Radicle repository.",
+    text: "Browse a public project, save the full branch offline, serve it to peers or send a change for review. Create your own repository, join a Bitsocial discussion or open a project from a Radicle seed.",
   },
   {
     when: "Next",
-    title: "Developer profiles",
-    text: "Bitsocial accounts and profile nodes, shared with Seedit, are in beta. Next, profiles show your repositories, contributions and follows, served through public RPC or from your own machine.",
+    title: "From feedback to a shipped fix",
+    text: "Connect issues, patches, reviews and releases. Help maintainers handle contributions alongside their existing Git workflow and let contributors follow what happens next.",
+    plan: "docs/product-plan.md",
   },
   {
     when: "Then",
+    title: "Profiles and discovery",
+    text: "Bitsocial accounts shared with Seedit are in beta. Show projects and contributions, follow developers and find work through search and topics.",
+  },
+  {
+    when: "Later",
     title: "Full collaboration on Radicle",
-    text: "Opening issues, commenting and sending patches to Radicle from the browser. A browser can sign Radicle’s objects but cannot reach its network directly, so this needs a bridge node or your own. Plus GitHub mirroring, so existing projects can join without migrating.",
+    text: "Open issues, comment and send patches to Radicle from the browser through a bridge or your own node.",
   },
   {
     when: "Later",

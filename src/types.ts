@@ -50,6 +50,12 @@ export type RecordItem = {
   commit?: string;
 };
 export type Mirror = {
+  snapshot?: {
+    origin: import("./git/identity.ts").Origin;
+    count: number;
+    root: string;
+    entries: FileEntry[];
+  };
   replica?: import("./git/library.ts").Origin & { count: number; publisher: boolean };
   name: string;
   description?: string;

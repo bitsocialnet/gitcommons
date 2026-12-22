@@ -158,6 +158,20 @@ export function readObject(
   return entry.base ? delta(readObject(bytes, index, entry.base, cache), raw) : raw;
 }
 
+// A public mirror can deliver a single compressed record and its delta bases
+// before the reader asks for the full bundle. Verify every reconstructed ID.
+export function unpackRecord(id: string, entry: Entry, record: Uint8Array, base?: Uint8Array) {
+  check(record.length === entry.end - entry.start && Boolean(entry.base) === Boolean(base));
+  const { bytes, length } = inflate(record, entry.rawSize);
+  check(length === record.length);
+  const content = base ? delta(base, bytes) : bytes;
+  check(
+    content.length === entry.size && objectId(entry.type, content) === id,
+    "Git object verification failed.",
+  );
+  return content;
+}
+
 export function indexPack(bytes: Uint8Array, progress?: (fraction: number) => void) {
   const { head, branch, offset } = bundleHeader(bytes);
   const pack = bytes.subarray(offset, -20);

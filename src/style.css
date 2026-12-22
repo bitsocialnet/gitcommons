@@ -1014,11 +1014,11 @@ aside {
 [data-theme="dark"] .changes .removed {
   background: #532b32;
 }
-.mast .dark-logo,
-[data-theme="dark"] .mast .light-logo {
+.mast .brand .dark-logo,
+[data-theme="dark"] .mast .brand .light-logo {
   display: none;
 }
-[data-theme="dark"] .mast .dark-logo {
+[data-theme="dark"] .mast .brand .dark-logo {
   display: block;
 }
 dialog,
@@ -1254,7 +1254,7 @@ textarea {
   background: linear-gradient(to right, var(--air) 36%, transparent 64%);
 }
 .intro {
-  padding: clamp(76px, 7.5vw, 125px) 0;
+  padding: clamp(58px, 5.8vw, 98px) 0;
 }
 .intro h1 {
   font-size: clamp(48px, 5.3vw, 76px);
@@ -1281,7 +1281,7 @@ textarea {
   gap: 22px;
 }
 .directory {
-  padding: 52px 0;
+  padding: 34px 0 46px;
   scroll-margin: 24px;
 }
 .directory-head,
@@ -1324,6 +1324,12 @@ textarea {
 .repo-links {
   gap: 23px;
   font-size: 0.9rem;
+}
+.repo-links small {
+  color: var(--muted);
+}
+.directory li > p {
+  overflow-wrap: anywhere;
 }
 .repo-links a {
   display: flex;
@@ -1620,6 +1626,56 @@ textarea {
   font-size: 0.9rem;
   color: var(--muted);
 }
+.public-bar,
+.snapshot-summary,
+.snapshot-summary > * {
+  display: flex;
+  align-items: center;
+}
+.public-bar,
+.snapshot-summary {
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.public-bar {
+  margin-top: 18px;
+}
+.snapshot-summary {
+  margin-right: auto;
+}
+.snapshot-summary > * {
+  gap: 6px;
+}
+.public-bar details {
+  min-width: 0;
+  max-width: 100%;
+}
+.public-bar summary {
+  color: var(--green);
+  font-weight: 550;
+  cursor: pointer;
+}
+.public-bar details[open] {
+  padding: 16px 20px;
+  flex-basis: 100%;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
+.public-bar details > * + * {
+  margin-top: 10px;
+}
+.public-bar [role="alert"] {
+  flex-basis: 100%;
+  color: inherit;
+}
+.public-bar pre {
+  white-space: pre-wrap;
+  font-size: 0.83rem;
+}
 .local-commit {
   margin: 16px 0;
   padding: 14px;
@@ -1685,7 +1741,7 @@ textarea {
 .intro p.intro-note {
   margin: 26px 0 0;
   font-size: 0.88rem;
-  max-width: none;
+  max-width: 460px;
 }
 .intro-note button {
   display: inline-flex;

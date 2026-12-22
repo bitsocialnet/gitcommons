@@ -2,11 +2,14 @@ import { useSyncExternalStore } from "react";
 import { gitTraffic } from "../network.ts";
 import { getReplica, pin, pinnedRepos, remember } from "./library.ts";
 import type { Seed } from "./sync.ts";
-import { replicas } from "../project.ts";
+import { replicas, savedSnapshots } from "../project.ts";
+const available = (key: string) =>
+  key.startsWith("@") ? savedSnapshots.has(key.slice(1)) : replicas.has(key);
 
 type Session = {
   controller: AbortController;
   peers: number;
+  served: number;
   status: string;
   seed?: Seed;
   refresh?: () => void;
@@ -33,16 +36,21 @@ function update(repo: string, session: Session, change: Partial<Session>) {
 }
 async function start(repo: string) {
   if (sessions.has(repo)) return;
-  const session: Session = { controller: new AbortController(), peers: 0, status: "Starting…" };
+  const session: Session = {
+    controller: new AbortController(),
+    peers: 0,
+    served: 0,
+    status: "Starting…",
+  };
   const { signal } = session.controller;
   update(repo, session, {});
   const refresh = async () => {
     const copy = await getReplica(repo);
-    const origin = copy.project.replica!;
+    const origin = copy.project.snapshot?.origin ?? copy.project.replica!;
     if (origin.signature && (!session.seed || session.seed.origin.seq < origin.seq))
       update(repo, session, {
         seed: { origin, bundle: copy.bundle },
-        status: "Seeding revision " + origin.seq,
+        status: copy.project.snapshot ? "Seeding" : "Seeding revision " + origin.seq,
       });
   };
   try {
@@ -57,14 +65,15 @@ async function start(repo: string) {
       anchor: session.seed.origin,
       local: () => session.seed,
       serve: true,
-      follow: true,
+      follow: !repo.startsWith("@"),
       signal,
       progress: (down, up, peers) => {
         if (signal.aborted) return;
         gitTraffic.peers += peers - session.peers;
         gitTraffic.served += up;
         gitTraffic.received += down;
-        if (peers !== session.peers) update(repo, session, { peers });
+        if (peers !== session.peers || up)
+          update(repo, session, { peers, served: session.served + up });
       },
       received: async (bundle, origin) => {
         try {
@@ -108,21 +117,29 @@ export async function resume() {
   window.addEventListener("gitcommons-saved", (e) => {
     const saved = (e as CustomEvent<string>).detail;
     channel?.postMessage({ saved });
-    sessions.get(saved)?.refresh?.();
+    refreshSession(saved);
   });
   if (channel)
     channel.onmessage = async ({ data }) => {
       await remember();
       if (data.saved) {
-        const session = sessions.get(data.saved);
-        if (session) session.refresh?.();
+        refreshSession(data.saved);
       }
       if (data.pin) {
-        if ((await pinnedRepos()).includes(data.pin) && replicas.has(data.pin))
+        if ((await pinnedRepos()).includes(data.pin) && available(data.pin))
           void start(data.pin).catch(() => {});
         else stop(data.pin);
       }
     };
-  for (const repo of await pinnedRepos())
-    if (replicas.has(repo)) void start(repo).catch(() => {});
+  for (const repo of await pinnedRepos()) if (available(repo)) void start(repo).catch(() => {});
+}
+function refreshSession(key: string) {
+  const session = sessions.get(key);
+  if (!session) return;
+  if (key.startsWith("@")) {
+    // A new catalog entry has its own room. Never advertise its bytes
+    // against an older public snapshot's signed descriptor.
+    stop(key);
+    void start(key).catch(() => {});
+  } else session.refresh?.();
 }

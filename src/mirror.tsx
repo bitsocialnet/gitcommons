@@ -9,7 +9,8 @@ import {
   History,
   Link2,
 } from "lucide-react";
-import { mirrorHref, replicas } from "./project.ts";
+import { mirrorHref, publicProject, replicas, savedSnapshots } from "./project.ts";
+import { bundlePath } from "./git/public.ts";
 import { Notice, useResource } from "./resource.tsx";
 
 import { blobUrl, localBlob, mirrorBase, loadFiles, loadHistory } from "./snapshot.ts";
@@ -21,36 +22,53 @@ export function DownloadGit({
   oid,
   head,
   name,
+  text,
   children,
 }: {
   repo: string;
   oid?: string;
   head?: string;
   name: string;
+  text?: string;
   children: React.ReactNode;
 }) {
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
-  const local = replicas.has(repo);
+  const origin = publicProject(repo);
+  const local = replicas.has(repo) || !!(origin && (oid || savedSnapshots.has(repo)));
   React.useEffect(() => {
     if (!local) return;
     let active = true,
       link = "";
-    localBlob(repo, oid)
+    const controller = new AbortController();
+    const file =
+      text === undefined
+        ? localBlob(repo, oid, controller.signal)
+        : Promise.resolve(new Blob([text], { type: "application/octet-stream" }));
+    file
       .then((blob) => {
         if (active) {
           link = URL.createObjectURL(blob);
           setUrl(link);
         }
       })
-      .catch((e) => setError(e.message));
+      .catch((e) => {
+        if (active) setError(e.message);
+      });
     return () => {
       active = false;
+      controller.abort();
       if (link) URL.revokeObjectURL(link);
     };
-  }, [repo, oid, head, local]);
+  }, [repo, oid, head, local, text]);
   if (error) return <span role="alert">{error}</span>;
-  const href = local ? url : oid ? blobUrl(repo, oid) : mirrorBase(repo) + head + ".bundle";
+  const href = local
+    ? url
+    : origin
+      ? bundlePath(origin)
+      : oid
+        ? blobUrl(repo, oid)
+        : mirrorBase(repo) + head + ".bundle";
   return (
     <a className={oid ? "code-link" : "primary"} href={href || undefined} download={name}>
       {children}
@@ -162,6 +180,7 @@ function Files({
               key={result.data.oid}
               repo={repo}
               oid={result.data.oid}
+              text={result.data.text}
               name={path.split("/").at(-1)!}
             >
               <Download size={14} /> Download
