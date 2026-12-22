@@ -9,7 +9,7 @@ export type Route = {
   address?: string;
   cid?: string;
 };
-export type Resolution = { commit: string; release: string; releaseCommit: string };
+export type Resolution = { title?: string; commit: string; release: string; releaseCommit: string };
 export type Config = {
   community: string;
   resolutions?: Record<string, Resolution>;

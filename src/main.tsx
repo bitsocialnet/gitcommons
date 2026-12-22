@@ -221,11 +221,42 @@ function Clone({ mirror, repo }: { mirror: Mirror; repo: string }) {
 }
 
 type Details = { commit: Resource<Latest>; config?: Config | null; mirror?: Mirror };
-function Sidebar({ repo, meta, commit, config, mirror }: Details & { repo: string; meta?: Meta }) {
+function Feedback({ repo, config, sha }: { repo: string; config: Config; sha?: string }) {
+  const records = Object.entries(config.resolutions ?? {})
+    .filter(([, entry]) => !sha || entry.commit === sha || entry.releaseCommit === sha)
+    .slice(0, 3);
+  if (!records.length) return null;
+  return (
+    <section className="feedback">
+      <h2>
+        <MessagesSquare size={18} /> Shipped from feedback
+      </h2>
+      {records.map(([cid, { title, commit, release, releaseCommit }]) => (
+        <div key={cid}>
+          <a
+            className="commit-message"
+            href={mirrorHref(repo, "discussions") + "/" + config.community + "/" + cid}
+          >
+            {title || "Original request"}
+          </a>
+          <div className="commit-info">
+            <a href={commitHref(repo, commit)}>View fix</a>
+            <span>·</span>
+            <a href={commitHref(repo, releaseCommit)}>Release {release}</a>
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
+function Sidebar({
+  repo, meta, commit, config, mirror, sha,
+}: Details & { repo: string; meta?: Meta; sha?: string }) {
   const c = commit.data;
   return (
     <aside>
       {mirror && <Clone repo={repo} mirror={mirror} />}
+      {mirror?.snapshot && config?.resolutions && <Feedback repo={repo} config={config} sha={sha} />}
       <section>
         <h2>
           <GitCommitHorizontal size={19} />{" "}
@@ -508,7 +539,14 @@ function ProjectLayout({
             {children}
           </ReaderBoundary>
         </div>
-        <Sidebar repo={repo} meta={meta} commit={commit} config={config} mirror={mirror} />
+        <Sidebar
+          repo={repo}
+          meta={meta}
+          commit={commit}
+          config={config}
+          mirror={mirror}
+          sha={route.tab === "history" ? route.id : undefined}
+        />
       </div>
     </main>
   );

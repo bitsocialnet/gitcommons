@@ -125,9 +125,14 @@ export function parseManifest(input: unknown): Config {
       throw new Error("Expected resolutions keyed by discussion CID.");
     config.resolutions = {};
     for (const [cid, record] of Object.entries(records)) {
-      const { commit, release, releaseCommit } = (record || {}) as Record<string, unknown>;
+      const { title, commit, release, releaseCommit } = (record || {}) as Record<string, unknown>;
       if (
         !isCid(cid) ||
+        (title !== undefined &&
+          (typeof title !== "string" ||
+            !title.trim() ||
+            title.length > 160 ||
+            /[\x00-\x1f]/.test(title))) ||
         typeof commit !== "string" ||
         typeof releaseCommit !== "string" ||
         ![commit, releaseCommit].every(
@@ -137,7 +142,7 @@ export function parseManifest(input: unknown): Config {
         !/^[a-zA-Z0-9._+-]{1,80}$/.test(release)
       )
         throw new Error("Invalid resolution in gitcommons.json.");
-      config.resolutions[cid] = { commit, release, releaseCommit };
+      config.resolutions[cid] = { ...(title ? { title } : {}), commit, release, releaseCommit };
     }
   }
   return config;

@@ -266,6 +266,23 @@ async function translation() {
       "1\t1\tpublic/translations/it/default.json",
     );
     console.log("Passed Seedit translation, offline review and one-line Git patch");
+
+    await writer.goto(url + "#/bitsocialnet/5chan/files");
+    const feedback = writer.locator(".feedback");
+    const request = await feedback.getByText(/Pasting Images/).getAttribute("href");
+    assert.match(request, /\/discussions\/5chan-feedback\.bso\/Qm/);
+    await feedback.getByText("View fix").click();
+    await writer.locator(".commit-view .changes").first().waitFor();
+    assert.equal(await writer.locator(".commit-view details").count(), 6);
+    const fix = writer.url();
+    await feedback.getByText("Release v0.10.4").click();
+    await writer.waitForURL(/\/commit\/40ebfceb/);
+    await writer.getByRole("heading", { name: "chore(release): v0.10.4" }).waitFor();
+    assert.equal(await feedback.getByText(/Pasting Images/).getAttribute("href"), request);
+    await feedback.getByText("View fix").click();
+    await writer.waitForURL(fix);
+    await writer.getByRole("link", { name: "Browse files at 697956cd" }).waitFor();
+    console.log("Passed two-way 5chan request, fix and release links");
   } finally {
     await writer.context().close();
     await reviewer.context().close();

@@ -151,7 +151,7 @@ Add `gitcommons.json` at the root of your default branch.
 { "community": "your-project.bso" }
 ```
 
-Use the community's actual `.bso` name or its `12D3KooW…` public key. Link to `/#/OWNER/REPO/discussions`. The optional [5chan example](examples/5chan/gitcommons.json) links a thread CID to an implementation commit, release label and release commit. These are maintainer-supplied links. Use full commit IDs from the mirrored branch.
+Use the community's actual `.bso` name or its `12D3KooW…` public key. Link to `/#/OWNER/REPO/discussions`. The [5chan example](examples/5chan/gitcommons.json) links a thread CID to an implementation commit, release label and release commit. Use full commit IDs from the mirrored branch. The optional `title` identifies the request in **Shipped from feedback**. These links are curated by the project or the pilot catalog. They do not imply that GitCommons handled the original merge.
 
 The default client reads manifests and READMEs from local Git objects. The 5chan and Seedit discussion examples include community bindings and dated metadata. Only the optional mirror build can look up additional projects on GitHub by name.
 
