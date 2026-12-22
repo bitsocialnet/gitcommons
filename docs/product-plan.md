@@ -27,6 +27,26 @@ Look for a repeated exchange between independent people. A successful demo prove
 
 Keep Git portable throughout. Make the trust source visible, protect local copies and publisher keys, and keep peer participation explicit. Handle unreachable Radicle seeds automatically where possible. Never imply that one saved copy guarantees availability or that a mirror includes every branch, issue or release artifact.
 
+## First review checkpoint
+
+Run `corepack yarn build:public` and `corepack yarn preview` in a full checkout. The [setup guide](../README.md#explore-the-public-projects) also covers using existing clones. Open the URL printed by Vite. The GitCommons snapshot shows published source. Local development changes stay out of the public catalog.
+
+1. **Follow a change.** Choose **Explore GitCommons**, open the README, then inspect its history and a diff. Choose **Save offline**, disconnect and reload. Download the Git bundle and clone it with Git. Reconnect and try **Share this snapshot** with a second browser that has the same catalog.
+2. **Try a small contribution.** Open **Seedit → Patches** and select a language, or append `#/bitsocialnet/seedit/patches/translate/it` to the preview URL. Change one phrase and preview the diff. Open the review link in a second browser profile on the same machine. Save it for review and try a local fork or the [Git patch workflow](../README.md#contribute-in-the-browser).
+3. **Trace shipped feedback.** Open **5chan → Shipped from feedback**. Compare the image paste request, the six changed files and the release. The links are curated. The original merge happened upstream.
+
+This checkpoint covers the first two priorities and part of the third. Sharing a review link is a manual handoff. A local fork never updates upstream. The review list belongs to one browser and does not notify a maintainer. Public snapshots refresh when the site is built. The links inside Seedit and 5chan are still proposed.
+
+For a technical baseline, three cold Chrome profiles opened each direct link against a local production build with simulated 10 Mbps download and 65 ms latency. Median time to visible content was 0.83 s for the GitCommons README (`f56c82bd`), 1.47 s for the 5chan README (`28ab473b`), 1.46 s for the Italian Seedit editor (`5387723d`) and 3.97 s for the first file in the 5chan image paste diff (`697956cd`). These timings exclude human navigation and the public hosting network.
+
+## Next experiment
+
+Use a build both participants can reach. Get consent and give a contributor a link in their language and one prompt.
+
+> Find a phrase you would change and send a correction to the maintainer.
+
+Let the maintainer use their normal tools. Observe whether they understand the diff, can apply it, and can tell the contributor what happened. If the contributor cannot find a phrase or send the change, fix that first. If review stalls after delivery, test a shared inbox and reply notifications. If both succeed, repeat with an independent project before expanding discovery.
+
 ## Pilots and distribution
 
 - **GitCommons** — use the project to review its own documentation and development. Make the source the first thing a visitor can try.
