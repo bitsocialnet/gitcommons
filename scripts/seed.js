@@ -6,6 +6,9 @@ import { RTCPeerConnection } from "node-datachannel/polyfill";
 import { invitePath, openSwarm, pair } from "../src/git/transfer.ts";
 import { checkAdvance, checkedBundle, readSeed, seedFile } from "../src/git/sync.ts";
 import { MAX_BUNDLE, check } from "../src/git/pack.ts";
+import { branchTarget, publicTarget } from "../src/inbox/messages.ts";
+import { seedInbox } from "./patch-inbox.js";
+import { maintainerKeys, pilots } from "./pilots.js";
 
 // libdatachannel generates SDP automatically and fires negotiationneeded
 // synchronously inside createDataChannel. Browser callers install handlers
@@ -44,11 +47,20 @@ function option(name) {
 }
 const dir = option("--store");
 const tracker = option("--tracker");
+const project = option("--public-patches");
+const inbox = args.includes("--patches");
+if (inbox) args.splice(args.indexOf("--patches"), 1);
 const direct = args.includes("--direct");
 if (direct) args.splice(args.indexOf("--direct"), 1);
-if (!dir || args.length > 1 || args[0]?.startsWith("-") || (direct && tracker)) {
+if (
+  !dir ||
+  args.length > 1 ||
+  args[0]?.startsWith("-") ||
+  (direct && (tracker || inbox)) ||
+  (project && (args.length || inbox || direct || !pilots.includes(project)))
+) {
   console.error(
-    "Usage: yarn seed --store <private-directory> [project.gcseed] [--direct | --tracker <ws-url>]",
+    "Usage: yarn seed --store <private-directory> [[project.gcseed] [--patches | --direct] | --public-patches owner/repo] [--tracker <ws-url>]",
   );
   process.exit(1);
 }
@@ -91,6 +103,10 @@ process.on("SIGINT", exit);
 process.on("SIGTERM", exit);
 async function main() {
   await mkdir(directory, { recursive: true, mode: 0o700 });
+  if (project) {
+    const target = publicTarget(project, "master", maintainerKeys()[project]);
+    return seedInbox(directory, target, stop.signal, tracker);
+  }
   try {
     current = await load(file);
   } catch (e) {
@@ -105,6 +121,7 @@ async function main() {
   console.log(origin.repo + " · revision " + origin.seq + " · " + origin.head);
   console.log("Publisher: " + origin.publicKey);
   if (!direct) {
+    if (inbox) await seedInbox(directory, branchTarget(origin), stop.signal, tracker);
     console.log(
       "Automatic discovery via " +
         (tracker || "public WebTorrent trackers and STUN") +

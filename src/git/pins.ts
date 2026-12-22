@@ -124,6 +124,7 @@ export async function resume() {
       await remember();
       if (data.saved) {
         refreshSession(data.saved);
+        window.dispatchEvent(new CustomEvent("gitcommons-refreshed", { detail: data.saved }));
       }
       if (data.pin) {
         if ((await pinnedRepos()).includes(data.pin) && available(data.pin))
