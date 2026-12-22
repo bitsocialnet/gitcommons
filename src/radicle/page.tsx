@@ -25,9 +25,11 @@ import { isRepo, mirrors, replicas } from "../project.ts";
 import { importBundle } from "../git/import.ts";
 import { followHeadingLink } from "../readme.tsx";
 import {
+  DEFAULT_SEED,
   RadicleError,
   SEEDS,
   authorName,
+  exploreDirectory,
   isRid,
   isSeedHost,
   isSha,
@@ -127,19 +129,16 @@ function SeedPicker({ seed, rid }: { seed: string; rid?: string }) {
   );
 }
 
-export function RadicleExplore({ seed }: { seed: string }) {
+const loadDirectory = (key: string, signal: AbortSignal) => exploreDirectory(JSON.parse(key), signal);
+
+export function RadicleExplore({ seed: selected }: { seed?: string }) {
   const [query, setQuery] = useState("");
-  const [submitted, setSubmitted] = useState("");
-  const [page, setPage] = useState(0);
+  const [directory, setDirectory] = useState({ seed: selected, query: "", page: 0 });
+  const { query: submitted, page } = directory;
   const [error, setError] = useState("");
-  const load = useCallback(
-    (key: string, signal: AbortSignal) => {
-      const { q, p } = JSON.parse(key) as { q: string; p: number };
-      return q ? radicle.search(seed, q, signal) : radicle.repos(seed, p, signal);
-    },
-    [seed],
-  );
-  const result = useResource(load, JSON.stringify({ q: submitted, p: page }));
+  const result = useResource(loadDirectory, JSON.stringify(directory));
+  const seed = result.data?.seed ?? directory.seed ?? DEFAULT_SEED;
+  const setPage = (page: number) => setDirectory({ seed, query: "", page });
   useEffect(() => {
     document.title = "Radicle · GitCommons";
   }, []);
@@ -152,8 +151,7 @@ export function RadicleExplore({ seed }: { seed: string }) {
     }
     if (query.trim().startsWith("rad:")) return setError("That is not a valid Radicle ID.");
     setError("");
-    setPage(0);
-    setSubmitted(query.trim());
+    setDirectory({ seed, query: query.trim(), page: 0 });
   }
   return (
     <main className="workspace rad-explore">
@@ -184,12 +182,17 @@ export function RadicleExplore({ seed }: { seed: string }) {
         <button className="primary">{parseRadicleInput(query) ? "Open" : "Search"}</button>
       </form>
       {error && <p role="alert" className="notice">{error}</p>}
+      {!directory.seed && result.data && seed !== DEFAULT_SEED && (
+        <p role="status" className="notice">
+          {DEFAULT_SEED} was unavailable. Showing repositories from {seed}.
+        </p>
+      )}
       {!result.data || result.loading || result.error ? (
-        <Notice resource={result} loading={"Asking " + seed + "…"} />
-      ) : result.data.length ? (
+        <Notice resource={result} loading={directory.seed ? "Asking " + seed + "…" : "Finding a public Radicle seed…"} />
+      ) : result.data.rows.length ? (
         <>
           <ul className="topics rad-repos">
-            {result.data.map((repo) => (
+            {result.data.rows.map((repo) => (
               <li key={repo.rid}>
                 <a href={radHref(seed, repo.rid)}>
                   <Folder size={18} aria-hidden />
@@ -211,7 +214,7 @@ export function RadicleExplore({ seed }: { seed: string }) {
           {!submitted && (
             <nav className="code-pages" aria-label="Repository pages">
               {page > 0 && <button className="subtle" onClick={() => setPage(page - 1)}>Newer</button>}
-              {result.data.length === 30 && <button className="subtle" onClick={() => setPage(page + 1)}>Older</button>}
+              {result.data.rows.length === 30 && <button className="subtle" onClick={() => setPage(page + 1)}>Older</button>}
             </nav>
           )}
         </>

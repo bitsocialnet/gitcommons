@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isSeedHost, parseRadicleInput, parseRepo, unifiedDiff } from "../src/radicle/api.ts";
+import { DEFAULT_SEED, SEEDS, exploreDirectory, isSeedHost, parseRadicleInput, parseRepo, unifiedDiff } from "../src/radicle/api.ts";
 import { parseRadRoute, radHref, radPathHref, resolveRepoPath } from "../src/radicle/route.ts";
 import {
   bundleFromPack,
@@ -78,6 +78,40 @@ test("routes Radicle pages and rejects unsafe paths", () => {
   assert.equal(parseRadRoute("#/rad/seed.radicle.garden/" + rid + "/files/%2E%2E"), null);
   assert.equal(parseRadRoute("#/radicle/heartwood/files"), null);
   assert.equal(parseRadRoute("#/rad/localhost/" + rid), null);
+});
+
+test("opening the directory retries a failed seed and pins subsequent searches to the working seed", async (t) => {
+  const seen = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const host = new URL(url).hostname;
+    seen.push(host);
+    if (host === DEFAULT_SEED) throw new TypeError("unreachable");
+    if (url.includes("search")) return new Response(null, { status: 429 });
+    return Response.json([{ rid }]);
+  });
+  const signal = new AbortController().signal;
+  const { seed, rows } = await exploreDirectory({ query: "", page: 0 }, signal);
+  assert.equal(seed, SEEDS[1]);
+  assert.equal(rows[0].rid, rid);
+  await assert.rejects(exploreDirectory({ seed, query: "my project", page: 0 }, signal), /rate limiting/);
+  await assert.rejects(exploreDirectory({ seed: DEFAULT_SEED, query: "", page: 0 }, signal), /unreachable/);
+  assert.deepEqual(seen, [DEFAULT_SEED, seed, seed, DEFAULT_SEED]);
+});
+
+test("automatic seed selection stops immediately on cancellation and bounds failures", async (t) => {
+  const controller = new AbortController();
+  let attempts = 0;
+  t.mock.method(globalThis, "fetch", async (_url, { signal }) => {
+    attempts++;
+    assert.ok(signal);
+    if (attempts === 1) controller.abort();
+    return new Response(null, { status: 503 });
+  });
+  const initial = { query: "", page: 0 };
+  await assert.rejects(exploreDirectory(initial, controller.signal), { name: "AbortError" });
+  assert.equal(attempts, 1);
+  await assert.rejects(exploreDirectory(initial, new AbortController().signal), /No public seed/);
+  assert.equal(attempts, SEEDS.length + 1);
 });
 
 test("resolves Markdown links from the containing file", () => {

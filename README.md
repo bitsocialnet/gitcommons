@@ -100,7 +100,7 @@ Open the URL Vite prints. Choose **Open repository → bitsocialnet/5chan → Di
 
 ### Browse and copy Radicle repositories
 
-Open **Open repository → Browse Radicle**, or paste a Radicle ID (`rad:z…`) or a radicle.network link into **Open repository**. GitCommons reads files, history, issues, patches, reviews and diffs straight from a public seed's HTTP API, which answers any origin. Pick another seed from the page if one is slow or does not carry the repository.
+Open **Open repository → Browse Radicle**, or paste a Radicle ID (`rad:z…`) or a radicle.network link into **Open repository**. GitCommons reads files, history, issues, patches, reviews and diffs straight from a public seed's HTTP API. The initial directory tries another public seed when one fails or takes longer than three seconds. Searches and repository links stay on the selected seed. You can switch seeds from the page.
 
 **Copy into GitCommons** fetches the canonical default branch with its full history over Git smart HTTP (protocol v0) and imports it through the same verifier as a bundle. The copy is signed by a new key in your browser and can be shared with peers like any other repository. The 128 MiB bundle limit applies.
 

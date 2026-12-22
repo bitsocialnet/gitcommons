@@ -736,9 +736,13 @@ function App() {
           <Profile address={profile} />
         </ReaderBoundary>
       ) : rad ? (
-        <ReaderBoundary key={rad.kind === "repo" ? rad.seed + rad.rid : rad.seed}>
+        <ReaderBoundary key={rad.kind === "repo" ? rad.seed + rad.rid : hash}>
           <React.Suspense fallback={<p className="notice">Opening Radicle…</p>}>
-            {rad.kind === "repo" ? <RadicleRepo route={rad} /> : <RadicleExplore seed={rad.seed} />}
+            {rad.kind === "repo" ? (
+              <RadicleRepo route={rad} />
+            ) : (
+              <RadicleExplore seed={/^#\/rad\/?$/.test(hash) ? undefined : rad.seed} />
+            )}
           </React.Suspense>
         </ReaderBoundary>
       ) : route ? (

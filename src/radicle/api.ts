@@ -199,6 +199,31 @@ export const radicle = {
     `https://${seed}/raw/${enc(rid)}/${sha}/${pathOf(path)}`,
 };
 
+// Try another seed only for the anonymous landing page. A typed search,
+// selected host, repository or page number always stays on one seed.
+export async function exploreDirectory(
+  { seed, query, page }: { seed?: string; query: string; page: number },
+  signal: AbortSignal,
+) {
+  if (seed || query || page) {
+    const host = seed ?? DEFAULT_SEED;
+    const rows = query ? await radicle.search(host, query, signal) : await radicle.repos(host, page, signal);
+    return { seed: host, rows };
+  }
+  for (const host of SEEDS) {
+    signal.throwIfAborted();
+    try {
+      const attempt = AbortSignal.any([signal, AbortSignal.timeout(3000)]);
+      const rows = await radicle.repos(host, 0, attempt);
+      attempt.throwIfAborted();
+      return { seed: host, rows };
+    } catch {
+      signal.throwIfAborted();
+    }
+  }
+  throw new RadicleError(0, "No public seed returned a repository list. Choose a seed or try again.");
+}
+
 /** A unified diff for the existing Diff view. */
 export function unifiedDiff(diff: RadDiff) {
   return diff.files
