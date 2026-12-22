@@ -1,4 +1,4 @@
-import { WebSocketServer } from "ws";
+import { loopback } from "./loopback.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
@@ -14,39 +14,13 @@ import { readSeed } from "../src/git/sync.ts";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
+import { reviewTests } from "./test-reviews.js";
 
-// A loopback rendezvous only forwards WebTorrent connection offers and answers.
-// Chrome and the standalone process still negotiate real WebRTC data channels.
-const tracker = new WebSocketServer({ port: 0, host: "127.0.0.1" });
-await once(tracker, "listening");
-const local = "ws://127.0.0.1:" + tracker.address().port + "/";
-const rooms = new Map();
 let announcements = 0;
-tracker.on("connection", (socket) => {
-  socket.on("message", (raw) => {
-    const { info_hash, peer_id, to_peer_id, offers, answer, offer_id } = JSON.parse(raw.toString());
-    if (!info_hash || !peer_id) return;
-    announcements++;
-    if (!rooms.has(info_hash)) rooms.set(info_hash, new Map());
-    const room = rooms.get(info_hash);
-    room.set(peer_id, socket);
-    if (answer) {
-      room
-        .get(to_peer_id)
-        ?.send(
-          JSON.stringify({ action: "announce", info_hash, peer_id, to_peer_id, answer, offer_id }),
-        );
-    } else if (offers?.length) {
-      for (const [other, peer] of room)
-        if (other !== peer_id)
-          peer.send(JSON.stringify({ action: "announce", info_hash, peer_id, ...offers[0] }));
-    }
-  });
-  socket.on("close", () => {
-    for (const room of rooms.values())
-      for (const [id, s] of room) if (s === socket) room.delete(id);
-  });
-});
+const { tracker, local } = await loopback(
+  (origin) => !origin,
+  () => announcements++,
+);
 // Start six isolated browser profiles, then remove the HTTP origin entirely.
 // This exercises actual WebRTC and the production service worker together.
 
@@ -58,7 +32,7 @@ const browser = await chromium.launch(
 const errors = [];
 let stopped = false;
 const click = (page, text) => page.getByText(text, { exact: true }).first().click();
-async function client() {
+async function client(base = url) {
   const context = await browser.newContext();
   await context.addInitScript(() => {
     const RTC = window.RTCPeerConnection;
@@ -74,7 +48,7 @@ async function client() {
   await context.route("**/*", (route) => {
     const target = route.request().url();
     if (target.startsWith("blob:")) return route.continue();
-    if (!target.startsWith(url) || /\/mirrors?\//.test(target)) {
+    if (!target.startsWith(base) || /\/mirrors?\//.test(target)) {
       errors.push(target);
       return route.abort();
     }
@@ -91,7 +65,7 @@ async function client() {
     relay.onmessage = ({ data }) => socket.send(data);
     socket.onClose(() => relay.close());
   });
-  await page.goto(url);
+  await page.goto(base);
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   return page;
 }
@@ -127,9 +101,10 @@ const earlier = join(dir, "v1.gcseed");
 const file = join(dir, "project.gcseed");
 const files = url + "#/local/grove/files";
 const processes = new Set();
-async function daemon(args, path = store) {
+async function daemon(args, path = store, env = {}) {
   const child = spawn(process.execPath, ["scripts/seed.js", "--store", path, ...args], {
     stdio: ["pipe", "pipe", "inherit"],
+    env: { ...process.env, ...env },
   });
   processes.add(child);
   child.on("exit", () => processes.delete(child));
@@ -138,6 +113,7 @@ async function daemon(args, path = store) {
   try {
     for await (const line of lines) {
       if (line.startsWith("Invite: ")) return { child, link: line.slice(8) };
+      if (line.startsWith("Patch inbox: ") && args.includes("--public-patches")) return { child };
       console.log(line);
     }
     throw new Error("Seeder did not provide an invite");
@@ -195,9 +171,9 @@ async function backupKey(page, path) {
   await page.getByRole("link", { name: "Open repository", exact: true }).click();
   await page.waitForSelector(".file-list");
 }
-async function recover(page, path, expected) {
-  const before = await inspect(page);
-  await page.goto(url);
+async function recover(page, path, expected, base = url) {
+  const before = await inspect(page, expected.repo);
+  await page.goto(base);
   await page.locator(".directory-head").getByText("Restore signing key").click();
   await page.getByLabel("Signing backup").setInputFiles(path);
   await page.getByLabel("Backup passphrase").fill(password + "-incorrect");
@@ -206,18 +182,18 @@ async function recover(page, path, expected) {
     .getByRole("alert")
     .filter({ hasText: /Incorrect passphrase/ })
     .waitFor();
-  assert.deepEqual(await inspect(page), before);
+  assert.deepEqual(await inspect(page, expected.repo), before);
   await page.getByLabel("Backup passphrase").fill(password);
   await click(page, "Review backup");
   const confirm = page.getByText("Restore on this device", { exact: true });
   await confirm.waitFor();
-  assert.deepEqual(await inspect(page), before);
+  assert.deepEqual(await inspect(page, expected.repo), before);
   if (before.origin) await page.getByText(/newer local revision/).waitFor();
   await confirm.click();
   await page.getByRole("link", { name: "Open repository", exact: true }).click();
   await page.reload();
   await page.waitForSelector(".file-list");
-  const restored = await inspect(page);
+  const restored = await inspect(page, expected.repo);
   assert.equal(restored.origin.publisher, true);
   assert.equal(restored.key, false);
   assert.equal(restored.origin.signature, expected.signature);
@@ -437,7 +413,7 @@ async function publicProjects() {
   console.log("Passed public branch recovery from a standalone seeder after both browsers closed");
   console.log("Passed public project, Range reads, WebRTC without HTTP Git, offline review, git apply and fork fsck", head);
 }
-try {
+async function suite() {
   await publicProjects();
   await translation();
   announcements = 0;
@@ -624,6 +600,13 @@ try {
   console.log(
     "Signed A → B → C, incremental update, fork, independent seeder restart → D passed with HTTP offline.",
   );
+}
+try {
+  await reviewTests({
+    client, click, url, replicate, dir, daemon, stop, inspect, local, backupKey, recover, browser,
+  });
+  assert.deepEqual(errors, []);
+  if (!process.argv.includes("--reviews-only")) await suite();
 } finally {
   for (const child of processes) child.kill();
   if (!stopped) await server.close();

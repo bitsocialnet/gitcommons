@@ -19,6 +19,8 @@
     "build:public": "node scripts/projects.js && yarn build",
     "preview": "vite preview",
     "test:p2p": "node scripts/test-browser.js",
+    "test:reviews": "node scripts/test-browser.js --reviews-only",
+    "demo:reviews": "node scripts/demo-reviews.js",
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
@@ -51,7 +53,8 @@
     "vite": "8.3.7",
     "vite-plugin-node-polyfills": "0.28.0",
     "ws": "8.21.0",
-    "yazl": "3.3.1"
+    "yazl": "3.3.1",
+    "zod": "4.6.7"
   },
   "resolutions": {
     "@pkcprotocol/pkc-js": "0.0.198",
