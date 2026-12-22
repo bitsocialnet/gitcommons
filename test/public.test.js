@@ -96,10 +96,19 @@ test("the public export pins one branch, supports sparse history and never inclu
   const fileAtHead = await publicBlob(origin, project.snapshot.entries[0].oid, signal);
   assert.equal(await fileAtHead.text(), versions.at(-1).text);
   assert.deepEqual(metadata, ["project.json", "tip.json"]);
+  const index = JSON.parse(await readFile(join(output, origin.digest, "index.json")));
+  for (const [i, row] of index.records.entries()) {
+    assert.notEqual(row[1], "commit");
+    const ref = row[6];
+    if (ref !== null) assert.ok(Number.isInteger(ref) && ref >= 0 && ref < i);
+  }
   assert.equal((await publicJson(origin, "history/" + origin.head, signal)).length, 5);
   for (const { head, text } of versions) {
     const { tree } = await publicJson(origin, "commits/" + head, signal);
     const [entry] = await publicJson(origin, "trees/" + tree, signal);
+    const count = requests.length;
+    assert.deepEqual(await publicJson(origin, "trees/" + tree, signal), [entry]);
+    assert.equal(requests.length, count);
     assert.equal(await (await publicBlob(origin, entry.oid, signal)).text(), text);
   }
   assert.ok(requests.length > 0);
@@ -119,6 +128,51 @@ test("the public export pins one branch, supports sparse history and never inclu
     await readFile(join(base, bundlePath(origin))),
     Buffer.from(await file.arrayBuffer()),
   );
+});
+
+test("overlapping Git reads share ranges within a view and independently cancel across views", async (t) => {
+  const { origin, base, versions } = await fixture(t);
+  const requests = [];
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  let paused = false;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const data = await readFile(join(base, url));
+    const range = options.headers?.Range;
+    if (!range) return new Response(data);
+    const { signal } = options;
+    requests.push({ range, signal });
+    if (paused) {
+      started.resolve();
+      await release.promise;
+    }
+    signal.throwIfAborted();
+    const [, from, to] = range.match(/^bytes=(\d+)-(\d+)$/);
+    return new Response(data.subarray(Number(from), Number(to) + 1), {
+      status: 206,
+      headers: { "Content-Range": "bytes " + from + "-" + to + "/" + data.length },
+    });
+  });
+  const project = await readProject(origin);
+  const read = (signal) => publicBlob(origin, project.snapshot.entries[0].oid, signal);
+  const view = new AbortController();
+  const [a, b] = await Promise.all([read(view.signal), read(view.signal)]);
+  assert.equal(await a.text(), versions.at(-1).text);
+  assert.equal(await b.text(), versions.at(-1).text);
+  const count = requests.length;
+  assert.ok(count > 0);
+  assert.equal(new Set(requests.map((r) => r.range)).size, count);
+
+  const other = new AbortController();
+  paused = true;
+  const closing = read(view.signal);
+  const opening = read(other.signal);
+  await started.promise;
+  view.abort();
+  release.resolve();
+  await assert.rejects(closing, { name: "AbortError" });
+  assert.equal(await (await opening).text(), versions.at(-1).text);
+  assert.equal(requests.filter((item) => item.signal === other.signal).length, count);
 });
 
 test("a refresh verifies the existing bundle and preserves its peer group for the same public tip", async (t) => {

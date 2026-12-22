@@ -48,7 +48,7 @@ function fields(bytes) {
 }
 
 // Give Git only the selected public branch. Never create or modify refs in the source.
-export function bundle(repository, branch, sha, directory) {
+export function bundle(repository, branch, sha, directory, { depth } = {}) {
   const bare = path.join(directory, "..", "bundle.git");
   const ref = "refs/heads/" + branch;
   git(repository, "check-ref-format", ref);
@@ -62,7 +62,8 @@ export function bundle(repository, branch, sha, directory) {
   git(bare, "symbolic-ref", "HEAD", ref);
   git(bare, "-c", "core.hooksPath=/dev/null", "update-ref", ref, sha);
   const filename = path.resolve(directory, sha + ".bundle");
-  git(bare, "bundle", "create", filename, "HEAD", ref);
+  const config = depth ? ["-c", "pack.depth=" + depth] : [];
+  git(bare, ...config, "bundle", "create", filename, "HEAD", ref);
   git(bare, "bundle", "verify", filename);
   return filename;
 }

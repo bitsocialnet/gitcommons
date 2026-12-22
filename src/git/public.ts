@@ -7,7 +7,7 @@ export const projectPath = (origin: Origin) => "./projects/" + origin.digest + "
 export const bundlePath = (origin: Origin) => projectPath(origin) + "branch.bundle";
 
 type Table = { roots: Map<string, string>; index: Index };
-type Row = [string, Entry["type"], number, number, number, number, string | null];
+type Row = [string, Entry["type"], number, number, number, number, string | number | null];
 
 async function readJson(origin: Origin, name: string) {
   const response = await fetch(projectPath(origin) + name + ".json", {
@@ -57,10 +57,12 @@ function table(origin: Origin, name: "tip" | "index"): Promise<Table> {
       };
       const index: Index = new Map();
       check(records.length <= 150000);
-      for (const [id, type, start, end, rawSize, size, base] of records) {
+      for (const [id, type, start, end, rawSize, size, ref] of records) {
+        const base = typeof ref === "number" ? records[ref]?.[0] : ref;
         const depth = base ? (index.get(base)?.depth ?? 81) + 1 : 0;
         check(
-          depth <= 80 &&
+          (ref === null || !!base) &&
+            depth <= 80 &&
             Number.isSafeInteger(start) &&
             Number.isSafeInteger(end) &&
             start > 0 &&
@@ -169,12 +171,36 @@ async function slice(origin: Origin, start: number, end: number, signal: AbortSi
   return bytes;
 }
 
+// The two sides of a diff usually share most of their Git delta bases.
+// Share pending reads only within one cancellation scope.
+const pendingRanges = new WeakMap<AbortSignal, Map<string, Promise<Uint8Array>>>();
+function range(origin: Origin, start: number, end: number, signal: AbortSignal) {
+  const pending = pendingRanges.get(signal) ?? new Map<string, Promise<Uint8Array>>();
+  pendingRanges.set(signal, pending);
+  const key = origin.digest + "/" + start + "-" + end;
+  let request = pending.get(key);
+  if (!request) {
+    request = slice(origin, start, end, signal).finally(() => pending.delete(key));
+    pending.set(key, request);
+  }
+  return request;
+}
+
+// Keep at most 4 MiB of verified directory data by Git object ID.
+// File contents remain on demand.
+const trees = new Map<string, Uint8Array>();
 async function object(origin: Origin, index: Index, oid: string, signal: AbortSignal) {
+  signal.throwIfAborted();
   const ancestors: [string, Entry][] = [];
   let id: string | undefined = oid;
+  let body: Uint8Array | undefined;
   while (id) {
     const entry = index.get(id);
     check(entry && ancestors.length <= 80 && origin.size <= MAX_BUNDLE, "Missing Git object.");
+    if (entry.type === "tree" && trees.has(id)) {
+      body = trees.get(id);
+      break;
+    }
     ancestors.push([id, entry]);
     id = entry.base;
   }
@@ -191,16 +217,20 @@ async function object(origin: Origin, index: Index, oid: string, signal: AbortSi
   const records = new Map<string, Uint8Array>();
   await Promise.all(
     regions.map(async ({ start, end, ids }) => {
-      const bytes = await slice(origin, start, end, signal);
+      const bytes = await range(origin, start, end, signal);
       for (const key of ids) {
         const e = index.get(key)!;
         records.set(key, bytes.subarray(e.start - start, e.end - start));
       }
     }),
   );
-  let body: Uint8Array | undefined;
-  for (const [key, entry] of ancestors.reverse())
+  for (const [key, entry] of ancestors.reverse()) {
     body = unpackRecord(key, entry, records.get(key)!, body);
+    if (entry.type === "tree" && body.byteLength <= 32768) {
+      trees.set(key, body);
+      if (trees.size > 128) trees.delete(trees.keys().next().value!);
+    }
+  }
   return body!;
 }
 

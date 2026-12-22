@@ -123,7 +123,11 @@ export async function writeProject(repo, repository, head, dest, previous, previ
       previous?.head === head &&
       join(previousRoot, previous.digest, "branch.bundle");
     const reuse = existing && existsSync(existing);
-    const data = readFileSync(reuse ? existing : bundle(repository, "master", head, output));
+    // Every extra delta base may require a separate HTTP range request.
+    // Bound chains on new exports without repacking an existing peer group.
+    const data = readFileSync(
+      reuse ? existing : bundle(repository, "master", head, output, { depth: 12 }),
+    );
     const { bytes, graph, hash } = await checkedBundle(
       new Blob([data]),
       reuse ? previous : undefined,
@@ -175,7 +179,22 @@ export async function writeProject(repo, repository, head, dest, previous, previ
     ]);
     const tip = tipObjects(new Uint8Array(bytes), index, root);
     json("tip", { roots: [[head, root]], records: records.filter(([id]) => tip.has(id)) });
-    json("index", { roots: [...roots], records });
+    // Commit metadata is already in history.json and roots. Within a complete
+    // table refer to delta bases by row instead of repeating their object IDs.
+    const objects = records.filter(([, type]) => type !== "commit");
+    const rows = new Map(objects.map(([id], i) => [id, i]));
+    json("index", {
+      roots: [...roots],
+      records: objects.map(([id, type, start, end, raw, size, base]) => [
+        id,
+        type,
+        start,
+        end,
+        raw,
+        size,
+        base ? rows.get(base) : null,
+      ]),
+    });
     json("history", history);
     writeFileSync(join(path, "branch.bundle"), data);
     console.log(repo, head, history.length, "commits,", data.length, "bytes");
