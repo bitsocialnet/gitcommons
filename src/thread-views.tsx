@@ -2,7 +2,7 @@ import type { Config, Resolution as Release } from "./types.ts";
 import React from "react";
 import { ArrowUpRight, MessageCircle, MessagesSquare, RefreshCw } from "lucide-react";
 import { safeLink } from "./comments.ts";
-import { mirrorHref, hasProject, seeditUrl } from "./project.ts";
+import { commitHref, hasProject, seeditUrl } from "./project.ts";
 
 import type { Post } from "./comments.ts";
 const date = (seconds: number) =>
@@ -112,7 +112,7 @@ function Resolution({ repo, resolution }: { repo: string; resolution: Release })
   const { commit, release, releaseCommit } = resolution;
   const link = (sha: string) =>
     hasProject(repo)
-      ? mirrorHref(repo, "history", sha)
+      ? commitHref(repo, sha)
       : "https://github.com/" + repo + "/commit/" + sha;
   return (
     <div className="resolution">

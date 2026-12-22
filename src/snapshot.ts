@@ -63,6 +63,7 @@ export async function loadMirrorProject(repo: string, signal: AbortSignal): Prom
   return replicas.get(repo) ?? json(repo, "project", signal);
 }
 
+class PathMissing extends Error {}
 export async function loadFiles(key: string, signal: AbortSignal): Promise<FileView> {
   const [repo, sha, path] = JSON.parse(key);
   const { tree } = await json(repo, "commits/" + sha, signal);
@@ -71,7 +72,7 @@ export async function loadFiles(key: string, signal: AbortSignal): Promise<FileV
     const entries: FileEntry[] | false =
       entry.type === "tree" && (await json(repo, "trees/" + entry.oid, signal));
     const child: FileEntry | undefined | false = entries && entries.find((e) => e.name === part);
-    if (!child) throw new Error("This path does not exist at this commit.");
+    if (!child) throw new PathMissing("This path does not exist at this commit.");
     entry = child;
   }
   if (entry.type === "tree")
@@ -91,6 +92,18 @@ export async function loadFiles(key: string, signal: AbortSignal): Promise<FileV
     }
   }
   return file;
+}
+
+// Only an absent tree entry counts as an addition or deletion. A failed
+// download or a corrupt Git record must fail the comparison.
+export async function fileAt(repo: string, sha: string | null, path: string, signal: AbortSignal) {
+  if (!sha) return;
+  try {
+    const file = await loadFiles(JSON.stringify([repo, sha, path]), signal);
+    return file.type === "tree" ? undefined : file;
+  } catch (e) {
+    if (!(e instanceof PathMissing)) throw e;
+  }
 }
 
 export function selectHistory(commits: Commit[], sha: string, path: string, page = 1) {

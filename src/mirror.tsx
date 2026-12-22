@@ -9,7 +9,8 @@ import {
   History,
   Link2,
 } from "lucide-react";
-import { mirrorHref, publicProject, replicas, savedSnapshots } from "./project.ts";
+import { commitHref, mirrorHref, publicProject, replicas, savedSnapshots } from "./project.ts";
+import { CommitPage } from "./commit.tsx";
 import { bundlePath } from "./git/public.ts";
 import { Notice, useResource } from "./resource.tsx";
 
@@ -152,7 +153,7 @@ function Files({
         <span>
           {sha === head ? (replicas.has(repo) ? "Local head" : "Mirror head") : "Historical commit"}
         </span>
-        <a title={sha} href={mirrorHref(repo, "files", sha, path)}>
+        <a title={sha} href={commitHref(repo, sha)}>
           <code>{sha.slice(0, 8)}</code>
         </a>
         {sha !== head && (
@@ -255,7 +256,7 @@ function Commits({ repo, path, sha, head }: FileProps & { head: string }) {
                 return (
                   <li key={c.sha}>
                     <GitCommitHorizontal size={18} aria-hidden />
-                    <a href={mirrorHref(repo, "files", c.sha, deleted ? "" : path)}>
+                    <a href={commitHref(repo, c.sha)}>
                       <strong>{c.subject || "Untitled commit"}</strong>
                       <small>
                         {c.author} ·{" "}
@@ -266,9 +267,12 @@ function Commits({ repo, path, sha, head }: FileProps & { head: string }) {
                             year: "numeric",
                           })}
                         </time>
-                        {deleted && " · Path deleted · Browse commit"}
+                        {deleted && " · Path deleted"}
                       </small>
                       <code>{c.sha.slice(0, 8)}</code>
+                    </a>
+                    <a className="browse-revision" href={mirrorHref(repo, "files", c.sha, deleted ? "" : path)}>
+                      <Folder size={15} /> {path && !deleted ? "View path" : "Files"}
                     </a>
                     {sha !== head && c.sha === sha && !path && (
                       <ChangedFiles repo={repo} commit={c} />
@@ -304,6 +308,8 @@ export function MirrorBrowser({
     return <Notice resource={project} loading="Opening the published snapshot…" />;
   const repo = route.repo;
   const head = project.data.head.sha;
+  if (route.tab === "history" && route.id)
+    return <CommitPage repo={repo} key={route.id} head={head} sha={route.id} />;
   const sha = route.rev && route.rev !== "HEAD" ? route.rev : head;
   return route.tab === "history" ? (
     <Commits

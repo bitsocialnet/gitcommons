@@ -39,6 +39,7 @@ export function mirrorHref(repo: string, tab = "files", rev?: string, path = "")
     "/",
   );
 }
+export const commitHref = (repo: string, sha: string) => "#/" + repo + "/commit/" + sha;
 export const repoPattern = /^[a-z0-9](?:[a-z0-9-]{0,38})\/[a-z0-9_.-]{1,100}$/i;
 export const isRepo = (text: string) =>
   repoPattern.test(text) && ![".", ".."].includes(text.split("/")[1]);
@@ -59,6 +60,10 @@ export function parseRoute(hash: string): Route | null {
   const repo = (owner + "/" + name).toLowerCase();
   if (!hash.startsWith("#/") || !isRepo(repo) || !owner || !name) return null;
   const tab = section ?? (hasProject(repo) ? "files" : "discussions");
+  if (hasProject(repo) && tab === "commit")
+    return parts.length === 1 && /^[0-9a-f]{40}$/.test(parts[0])
+      ? { repo, tab: "history", id: parts[0] }
+      : null;
   if (hasProject(repo) && (tab === "issues" || tab === "patches")) {
     if (
       tab === "patches" &&

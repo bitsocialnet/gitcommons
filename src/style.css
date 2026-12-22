@@ -1642,6 +1642,30 @@ textarea {
 .public-bar {
   margin-top: 18px;
 }
+.workspace:has(.public-bar) .hero-content {
+  padding: 19px clamp(18px, 3vw, 34px) 21px;
+}
+.workspace:has(.public-bar) .hero h1 {
+  font-size: clamp(2.1rem, 4vw, 2.75rem);
+  margin: 3px 0 6px;
+}
+.workspace:has(.public-bar) .hero p {
+  font-size: .96rem;
+}
+.workspace:has(.public-bar) .tree {
+  width: 165px;
+}
+@media (max-width: 640px) {
+  .workspace:has(.public-bar) .hero-content {
+    max-width: 100%;
+  }
+  .directory-head h2 {
+    width: 100%;
+  }
+  .intro-note a {
+    white-space: nowrap;
+  }
+}
 .snapshot-summary {
   margin-right: auto;
 }
@@ -2872,4 +2896,44 @@ dialog.sign-in {
 }
 aside .seed-picker {
   display: flex;
+}
+
+.history-list > li > a.browse-revision {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  color: var(--green);
+  font-size: .8rem;
+}
+.commit-view .code-heading h2 {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.commit-view .code-heading span,
+.commit-view .code-heading a {
+  overflow-wrap: anywhere;
+  font-size: .9rem;
+}
+.commit-view .revision {
+  flex-wrap: wrap;
+}
+.commit-view summary {
+  padding: 13px 24px;
+  cursor: pointer;
+  font-size: .9rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.commit-view details + details {
+  border-top: 1px solid var(--line);
+}
+.commit-view .changes,
+.commit-view pre {
+  border: none;
+  margin: 0;
+  padding-top: 0;
+}
+.commit-view pre {
+  max-height: 65vh;
 }

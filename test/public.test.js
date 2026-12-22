@@ -125,6 +125,13 @@ test("the public route works before import without overriding a user's publisher
   assert.equal(hasProject(repo), true);
   assert.equal(parseRoute(base).tab, "files");
   assert.equal(parseRoute(base + "/patches/share/abc").share, "abc");
+  assert.deepEqual(parseRoute(base + "/commit/" + "1".repeat(40)), {
+    repo,
+    tab: "history",
+    id: "1".repeat(40),
+  });
+  for (const id of ["HEAD", "f".repeat(40) + "/file", "abcd", "../other"])
+    assert.equal(parseRoute(base + "/commit/" + id), null);
   assert.equal(publicProject(repo).head, "latest");
   savedSnapshots.set(repo, { snapshot: { origin: { repo, head: "offline" } } });
   assert.equal(publicProject(repo).head, "offline");

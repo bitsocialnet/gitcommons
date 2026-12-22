@@ -34,6 +34,7 @@ import brand from "../design/logo/gitcommons-logo-on-light.svg";
 import tree from "../design/logo/gitcommons-mark-on-dark.svg";
 import {
   examples,
+  commitHref,
   isRepo,
   loadCommit,
   loadManifest,
@@ -563,7 +564,7 @@ function LocalProject({ route }: { route: Route }) {
     ...project,
     data: head && {
       sha: head.sha,
-      html_url: mirrorHref(route.repo, "files", head.sha),
+      html_url: commitHref(route.repo, head.sha),
       commit: {
         message: head.subject,
         committer: { date: head.date },
@@ -628,7 +629,7 @@ function Project({ route }: { route: Route }) {
     );
   return hasProject(route.repo) ? <LocalProject route={route} /> : <RemoteProject route={route} />;
 }
-const PROJECT_TAB = /^(?:files|history|issues|patches|readme|discussions)$/;
+const PROJECT_TAB = /^(?:files|history|commit|issues|patches|readme|discussions)$/;
 /**
  * Peer tools share prefixes with project links (#/<owner>/<name>/<tab>), so owners named receive,
  * seed or backup stay reachable: an invite body is never a tab name, and a tab name is read as a

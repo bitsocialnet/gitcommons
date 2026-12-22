@@ -269,6 +269,10 @@ async function publicProjects() {
   await reader.waitForSelector(".blob-source");
   await click(reader, "History");
   await reader.waitForSelector(".history-list li");
+  await reader.locator(".history-list li strong").first().click();
+  await reader.waitForSelector(".commit-view details[open]");
+  await reader.waitForSelector(".commit-view .changes");
+  assert.equal(await reader.locator(".commit-view [role=alert]").count(), 0);
   assert.deepEqual(forbidden, []);
 
   const download = reader.waitForEvent("download");

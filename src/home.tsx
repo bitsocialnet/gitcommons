@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import {
   examples,
+  commitHref,
   projects,
   hasProject,
   mirrorHref,
@@ -177,7 +178,7 @@ function Repository({ repo }: { repo: string }) {
           </small>
         )}
         {data && (
-          <a href={mirrorHref(repo, "history", data.head.sha)} title={data.head.subject}>
+          <a href={commitHref(repo, data.head.sha)} title={data.head.subject}>
             <code>{data.head.sha.slice(0, 8)}</code>
           </a>
         )}
