@@ -9,7 +9,7 @@ Small projects already hear from people who will explain a bug or fix a translat
 Start with two concrete journeys.
 
 - A visitor opens GitCommons' own source, finds a file, checks the diff of the last change, saves a copy and reopens it offline. A second browser can get the repository from that copy.
-- A Seedit user follows a link beside the language setting, corrects a translation and shares a patch. The maintainer reviews it against the original file, accepts it through their usual Git workflow and links the shipped fix back to the user.
+- A Seedit user follows a link beside the language setting, corrects a translation and submits a patch. The maintainer reviews it against the original file and accepts it in GitCommons. The contributor sees the decision and can later find the release that includes it.
 
 Look for a repeated exchange between independent people. A successful demo proves technical feasibility. A returning contributor and a maintainer who keeps using the workflow are evidence of demand.
 
@@ -35,9 +35,23 @@ Run `corepack yarn build:public` and `corepack yarn preview` in a full checkout.
 2. **Try a small contribution.** Open **Seedit → Patches** and select a language, or append `#/bitsocialnet/seedit/patches/translate/it` to the preview URL. Change one phrase and preview the diff. Open the review link in a second browser profile on the same machine. Save it for review and try a local fork or the [Git patch workflow](../README.md#contribute-in-the-browser).
 3. **Trace shipped feedback.** Open **5chan → Shipped from feedback**. Compare the image paste request, the six changed files and the release. The links are curated. The original merge happened upstream.
 
-This checkpoint covers the first two priorities and part of the third. Sharing a review link is a manual handoff. A local fork never updates upstream. The review list belongs to one browser and does not notify a maintainer. Public snapshots refresh when the site is built. The links inside Seedit and 5chan are still proposed.
+This first checkpoint covered the first two priorities and part of the third. It used manual review links and local bookmarks. The next checkpoint adds direct submission. Public snapshots still refresh when the site is built. The links inside Seedit and 5chan are still proposed.
 
 For a technical baseline, three cold Chrome profiles opened each direct link against a local production build with simulated 10 Mbps download and 65 ms latency. Median time to visible content was 0.83 s for the GitCommons README (`f56c82bd`), 1.47 s for the 5chan README (`28ab473b`), 1.46 s for the Italian Seedit editor (`5387723d`) and 3.97 s for the first file in the 5chan image paste diff (`697956cd`). These timings exclude human navigation and the public hosting network.
+
+## Second review checkpoint
+
+**Goal** — a contributor submits a change, gets a response and sees the resulting Git commit without sending anyone a patch URL. The exchange must work even when the two people are online at different times.
+
+Run `corepack yarn demo:reviews` and open the printed address. This local exercise sets up separate browser stores for the two roles. The [inbox guide](patch-inbox.md) describes how to use a real project.
+
+1. From the maintainer tab, open the contributor tab. Edit the sample README, preview and submit. Switch back and find the patch in the project inbox.
+2. Request a specific change. On the contributor side, open the reply, revise and resubmit. On the maintainer side, compare revisions and accept the full patch.
+3. Open the new commit. Seed the branch and sync it from the contributor tab. Confirm the same Git revision appears on both sides.
+
+The browser suite also checks restart delivery through a standalone peer, conflicting files, an interruption on either side of the commit, two competing tabs and the exported clone with Git. It exercises a configured public integration branch and, when Seedit is in the catalog, verifies a one-line Italian correction.
+
+**Before a public pilot** — select a real maintainer, verify the publisher key, back it up, designate it in the site build and run an inbox peer. Acceptance on a public mirror updates the designated GitCommons branch. Pushing to the upstream forge and linking the release remain separate work. The header inbox reports unread activity while the app is open. There are no background push notifications.
 
 ## Next experiment
 
@@ -45,7 +59,7 @@ Use a build both participants can reach. Get consent and give a contributor a li
 
 > Find a phrase you would change and send a correction to the maintainer.
 
-Let the maintainer use their normal tools. Observe whether they understand the diff, can apply it, and can tell the contributor what happened. If the contributor cannot find a phrase or send the change, fix that first. If review stalls after delivery, test a shared inbox and reply notifications. If both succeed, repeat with an independent project before expanding discovery.
+Have the maintainer return later without receiving a direct patch link. Observe whether they notice the incoming change, understand the diff and accept or request changes. Check whether the contributor discovers the reply unaided. Record time to the first peer copy separately from time to a maintainer response. If people stall before a copy, address availability. If patches arrive but go unnoticed, test a notification the maintainer prefers. If the exchange works, repeat with an independent project before expanding discovery.
 
 ## Pilots and distribution
 

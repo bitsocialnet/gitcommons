@@ -44,9 +44,9 @@ export function Why() {
             discussions, stars, sponsors and CI stay on the platform.
           </p>
           <p className="l-lead">
-            GitCommons starts with what you can share today. Send a change as a Git patch, keep a
-            branch available to peers or bring a Bitsocial discussion into your project. The goal
-            is to make the rest of the forge portable too.
+            In GitCommons you can submit a patch, review a revision and accept it as a Git
+            commit. Keep the branch available to peers or bring a Bitsocial discussion into
+            your project.
           </p>
         </div>
         <figure className="unbundle">
@@ -197,11 +197,11 @@ const steps = [
   },
   {
     name: "Contribute",
-    text: "Edit a file, preview the diff and send a review link or a Git patch to the maintainer. You can also commit the change to your own fork.",
+    text: "Edit a file, preview the diff and submit a patch to the project inbox. Maintainers can request changes or accept the patch as a Git commit. You’ll see their signed reply in GitCommons.",
   },
   {
     name: "Discuss",
-    text: "Questions, feedback and patch reviews go to the project’s Bitsocial community, readable in GitCommons or any Bitsocial client.",
+    text: "Ask questions and discuss changes in the project’s Bitsocial community. Read the discussion in GitCommons or any Bitsocial client.",
     link: ["#/bitsocialnet/5chan/discussions", "See a live discussion"],
   },
 ];
@@ -330,7 +330,7 @@ const rows: [string, ReactNode, ReactNode, ReactNode][] = [
     "Patches and issues",
     "Pull requests and issues in GitHub’s database",
     "Signed Git objects",
-    "Browser patches, plus live Radicle issues and patches (read-only)",
+    "Signed patches and reviews in GitCommons. Read-only Radicle issues and patches.",
   ],
   [
     "Community space",
@@ -399,7 +399,7 @@ const stages = [
   {
     when: "Now",
     title: "Working prototype",
-    text: "Browse a public project, save the full branch offline, serve it to peers or send a change for review. Create your own repository, join a Bitsocial discussion or open a project from a Radicle seed.",
+    text: "Browse public projects, save a branch offline or serve it to peers. Send patches, review revisions and accept changes into a GitCommons branch. Join a Bitsocial discussion or open a project from a Radicle seed.",
   },
   {
     when: "Next",
@@ -479,7 +479,11 @@ const questions: [string, ReactNode][] = [
   ],
   [
     "How do I send a change?",
-    "Choose Patches on a public project. Edit a file or suggest a translation, then preview the diff. Share the review link or the patch with a maintainer yourself. The link contains your proposed text. Saving it for review only saves it in this browser.",
+    "Choose Patches, edit a file or suggest a translation, then choose Preview changes and Submit patch. Your browser keeps the signed patch and shares it with inbox peers while GitCommons is open. The inbox icon shows new replies. Keep the tab open until a peer has a copy.",
+  ],
+  [
+    "Who can accept patches?",
+    "On a signed GitCommons branch, the publisher connects the project inbox to review and accept patches. A public mirror can name a maintainer for a separate GitCommons branch. If it has none, anyone can still apply a patch to a personal fork. Neither action pushes to GitHub.",
   ],
   [
     "Do I need to run a server?",
@@ -487,7 +491,7 @@ const questions: [string, ReactNode][] = [
   ],
   [
     "What happens when I close the tab?",
-    "Saved copies stay in this browser while its storage is available. Closing the tab stops it serving peers. For a peer transfer, someone else needs to be seeding the same copy in an open browser or a standalone seeder.",
+    "Saved branches and patches stay in this browser while its storage is available. Connected inboxes resume when you reopen GitCommons. For people who are online at different times, another browser or a standalone patch seeder needs to keep a copy.",
   ],
   [
     "Can I keep my project on GitHub?",

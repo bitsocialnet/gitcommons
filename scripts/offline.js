@@ -48,7 +48,10 @@ URLs do not support the browser modules and service worker.
 
 Discussions need reachable Bitsocial peers. Direct pairing needs a reachable
 WebRTC peer. Automatic discovery uses public trackers and STUN.
-This archive excludes browser repositories, personal drafts and accounts.
+In Patches, choose Connect inbox to receive submissions and decisions.
+Submit patch also enables sync for that project. Both use automatic discovery.
+Keep a tab open until a peer has a copy. Disconnect in Patches to pause.
+This archive excludes browser repositories, inboxes, personal drafts and accounts.
 The portable app includes small public projects. Export larger branches
 separately. Optional static mirror builds include the exported files and
 history. Keep local demo archives private.

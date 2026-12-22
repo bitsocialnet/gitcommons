@@ -7,9 +7,9 @@
 
 # GitCommons
 
-Create Git repositories in your browser, exchange entire branches directly with peers and discuss changes on Bitsocial.
+Create Git repositories in your browser, exchange branches with peers and review patches together.
 
-[Run the prototype](#run-gitcommons) · [Product plan](docs/product-plan.md) · [Architecture brief](architecture-brief.md) · [Radicle research](radicle-research.md) · [Master plan context](master-plan-context.md)
+[Run the prototype](#run-gitcommons) · [Try a patch review](#contribute-in-the-browser) · [Product plan](docs/product-plan.md) · [Architecture brief](architecture-brief.md) · [Radicle research](radicle-research.md) · [Master plan context](master-plan-context.md)
 
 </div>
 
@@ -114,13 +114,19 @@ Accounts use `wss://rpc.bitsocialforge.com` by default. Set `VITE_FORGE_RPC_URL`
 
 ### Contribute in the browser
 
-Open a public or saved project under **Files**, select a regular UTF-8 text file up to 1 MiB and choose **Edit file**. Drafts stay in local storage for this origin, path and commit. **Preview changes** generates a unified Git patch. Download it or copy the review link. The link contains the proposed text in its fragment. Treat it as public and use a host that has the same project and base commit. The reviewer’s browser checks the original Git blob and recreates the diff. Large changes may require the patch download.
+**Try both roles locally.** After installing dependencies, run `corepack yarn demo:reviews`. Open the printed address, then choose **Open contributor tab**. This creates a disposable repository in two separate browser stores with local peer discovery. No public account, real repository or patch link is needed. Use sample text only. Ctrl+C stops the demo servers. Browser data stays on those local origins.
+
+1. **Contributor** — open a regular UTF-8 file up to 1 MiB. Choose **Edit file → Preview changes → Submit patch**. The name is optional. A signed patch stays queued in this browser until another peer reports a copy. Keep GitCommons open while it connects.
+2. **Maintainer** — on a signed project choose **Patches → Connect inbox** once. The demo already did this. Select the incoming change and inspect the diff recreated from the original Git blob. Leave a note and choose **Request changes**, or choose **Accept patch**, enter a committer name and confirm **Accept and commit**.
+3. **Contributor** — open the inbox icon for replies. After a change request, choose **Revise patch** and submit a revision. The maintainer can compare it with the previous submission. Acceptance creates a real commit on the maintainer’s GitCommons branch and sends back the signed decision and commit ID. To exchange the updated branch, the publisher can choose **Seed updated branch** and a follower can choose **Sync and seed branch**.
+
+Public mirrors need a designated GitCommons maintainer for acceptance. Without one, people can still review changes and apply them to independent forks. Neither action writes to GitHub or Radicle. See [Set up a patch inbox](docs/patch-inbox.md) for public keys, an always-on peer, privacy and limits.
 
 On Seedit and 5chan, choose **Patches → Suggest a translation**, then search for a phrase by wording or key. The form checks the original formatting, tags and placeholders. To link directly to the Italian editor, append `#/bitsocialnet/seedit/patches/translate/it` to the app URL. Use the corresponding language directory for other languages.
 
-On a public project, **Save for review** keeps a link in this browser's **Patches** tab. For a proposal based on the current tip, **Save offline → Commit to a fork** creates a new local repository with the change. The original copy stays intact. To use Git locally, inspect the diff, check out the displayed base in a clean checkout, then run `git apply --check <patch-file>` and `git apply <patch-file>`. The maintainer still chooses whether to commit and send the change upstream.
+**Download or share manually** still provides a Git patch and, for small changes, a review link containing the proposed text. Anyone with that link and the base commit can read the proposal. **Save for review** bookmarks one in this browser. To use Git locally, inspect the diff, check out the displayed base in a clean checkout, then run `git apply --check <patch-file>` and `git apply <patch-file>`.
 
-On projects with a contribution community, **Submit to …** opens a public Bitsocial post for small changes. **Publish patch** starts the normal community challenge flow. Reviewers can open the patch from the discussion and reply in the thread. Share GitCommons and Seedit pilot patches directly. AskSeedit is a general question forum.
+On projects with a contribution community, **Submit to …** opens a separate public Bitsocial post for small changes. **Publish patch** starts the normal community challenge flow. Submitting through the inbox never posts to a discussion. AskSeedit is a general question forum.
 
 ### Run offline
 
@@ -182,11 +188,14 @@ Pass `--collaboration` to also run the contribution check and save the record ID
 
 Run `corepack yarn type-check`, `corepack yarn test`, `corepack yarn build` and `corepack yarn test:p2p` with GitCommons' full public history available. The last command needs Chrome or `CHROMIUM_PATH` pointing to Chromium. It verifies public browsing, peer delivery, offline patch review, native Git clones and forks. Include the full catalog with `corepack yarn build:public` to also test a one-line Seedit translation. Six more isolated browser profiles exercise signed updates, forks, encrypted backups, recovery, seeder restarts and automatic sync over real WebRTC with the HTTP server shut down. A loopback tracker handles test offers and answers. Use `corepack yarn preview` to try the app.
 
+After a normal build, `corepack yarn test:reviews` runs just the review scenarios from that suite. It checks the two-tab demo, a queued submission, change requests, concurrent reviews, interrupted commits, Git synchronization, independent forks and a public maintainer’s integration branch. With Seedit available it also checks a translation through two seeder restarts and verifies the accepted one-line diff using native Git.
+
 ## Documents
 
 | Document | Contents |
 | --- | --- |
 | [Product plan](docs/product-plan.md) | The first projects, contribution workflow, adoption experiments and launch criteria |
+| [Patch inbox](docs/patch-inbox.md) | Maintainer setup, signed reviews, peer availability and pilot limits |
 | [architecture-brief.md](architecture-brief.md) | A second architecture synthesis covering project pages, identity, discussions, issues, CI and a minimal prototype |
 | [radicle-research.md](radicle-research.md) | A deep dive on Radicle: its peer-to-peer architecture, Collaborative Objects, CI broker, social-layer gap and collaboration options |
 | [master-plan-context.md](master-plan-context.md) | The relevant Bitsocial master plan phases and the protocol primitives this project depends on |
