@@ -267,6 +267,23 @@ async function translation() {
     );
     console.log("Passed Seedit translation, offline review and one-line Git patch");
 
+    await reviewer.goto(url + "#/bitsocialnet/seedit/readme");
+    await reviewer.waitForFunction(() => {
+      const logo = document.querySelector('.readme img[alt="Seedit"]');
+      return logo?.naturalWidth && logo.src.startsWith("data:image/svg+xml");
+    });
+    const large = [];
+    writer.on("request", (request) => {
+      const bytes = request.headers().range?.match(/bytes=(\d+)-(\d+)/);
+      if (bytes && Number(bytes[2]) - Number(bytes[1]) > 1048576) large.push(request.url());
+    });
+    await writer.goto(url + "#/bitsocialnet/seedit/files/HEAD/android/icons/icon.png");
+    await writer.getByText("Download this file to view its contents.").waitFor();
+    assert.equal(large.length, 0);
+    const icon = writer.waitForEvent("download");
+    await writer.locator(".blob-meta").getByText("Download", { exact: true }).click();
+    const pathToIcon = await (await icon).path();
+    assert.deepEqual(await readFile(pathToIcon), await readFile(join(checkout, "android/icons/icon.png")));
     await writer.goto(url + "#/bitsocialnet/5chan/files");
     const feedback = writer.locator(".feedback");
     const request = await feedback.getByText(/Pasting Images/).getAttribute("href");

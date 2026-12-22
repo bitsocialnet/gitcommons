@@ -48,7 +48,7 @@ function readmeContent(html: string, repo: string, branch?: string | null, mirro
       "sup",
       "sub",
     ],
-    ALLOWED_ATTR: ["href", "src", "alt", "height", "width", "data-path", "open"],
+    ALLOWED_ATTR: ["href", "src", "alt", "height", "width", "align", "data-path", "open"],
     ALLOW_DATA_ATTR: false,
   });
   const path = fragment.querySelector("[data-path]")?.getAttribute("data-path") || "README.md";
@@ -71,6 +71,7 @@ function readmeContent(html: string, repo: string, branch?: string | null, mirro
           if (mirror.replica || mirror.snapshot) {
             el.removeAttribute(attr);
             el.setAttribute("data-oid", oid);
+            if (/\.svg$/i.test(local)) el.setAttribute("data-svg", "true");
           } else el.setAttribute(attr, blobUrl(repo, oid));
           el.setAttribute("loading", "lazy");
         } else if (ref.startsWith("#")) {
@@ -160,6 +161,16 @@ export default function Readme({
       void localBlob(repo, img.dataset.oid, controller.signal)
         .then((file) => {
           if (!active) return;
+          if (img.dataset.svg) {
+            // Git blobs have no MIME type. Keep SVG in an image context,
+            // without creating a same-origin SVG document URL or inserting markup.
+            const reader = new FileReader();
+            reader.onload = () => {
+              if (active && typeof reader.result === "string") img.src = reader.result;
+            };
+            reader.readAsDataURL(file.slice(0, file.size, "image/svg+xml"));
+            return;
+          }
           const url = URL.createObjectURL(file);
           urls.push(url);
           img.src = url;

@@ -35,10 +35,12 @@ export function DownloadGit({
 }) {
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
+  const [requested, setRequested] = useState(false);
   const origin = publicProject(repo);
   const local = replicas.has(repo) || !!(origin && (oid || savedSnapshots.has(repo)));
+  const deferred = !!(origin && oid && text === undefined && !savedSnapshots.has(repo));
   React.useEffect(() => {
-    if (!local) return;
+    if (!local || (deferred && !requested)) return;
     let active = true,
       link = "";
     const controller = new AbortController();
@@ -50,18 +52,44 @@ export function DownloadGit({
       .then((blob) => {
         if (active) {
           link = URL.createObjectURL(blob);
+          setError("");
           setUrl(link);
+          if (deferred) {
+            const download = document.createElement("a");
+            download.href = link;
+            download.download = name;
+            download.click();
+          }
         }
       })
       .catch((e) => {
-        if (active) setError(e.message);
+        if (active) {
+          setError(e.message);
+          setRequested(false);
+        }
       });
     return () => {
       active = false;
       controller.abort();
       if (link) URL.revokeObjectURL(link);
     };
-  }, [repo, oid, head, local, text]);
+  }, [repo, oid, head, local, text, deferred, requested, name]);
+  if (deferred && !url)
+    return (
+      <>
+        {error && <span role="alert">{error}</span>}
+        <button
+          className="code-link"
+          disabled={requested}
+          onClick={() => {
+            setError("");
+            setRequested(true);
+          }}
+        >
+          {requested ? "Downloading…" : children}
+        </button>
+      </>
+    );
   if (error) return <span role="alert">{error}</span>;
   const href = local
     ? url
