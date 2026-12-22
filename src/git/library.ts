@@ -1,4 +1,6 @@
 import { openDB, type DBSchema } from "idb";
+import type { Decision, Row, Signer } from "../inbox/messages.ts";
+import { checkCapacity, row } from "../inbox/messages.ts";
 import type { Index } from "./pack.ts";
 import type { Commit, Mirror } from "../types.ts";
 import { mirrors, replicas, savedSnapshots } from "../project.ts";
@@ -14,12 +16,21 @@ export type Replica = {
   history: Commit[];
 };
 type StoredReplica = Omit<Replica, "bundle"> & { bundle: Blob | ArrayBuffer };
+const buffers = new WeakMap<Replica, ArrayBuffer>();
+export function readPack(copy: Replica) {
+  const buffer = buffers.get(copy);
+  return buffer ? Promise.resolve(buffer) : copy.bundle.arrayBuffer();
+}
 function openCopy({ bundle, ...data }: StoredReplica): Replica {
-  return {
+  const copy = {
     ...data,
     bundle:
       bundle instanceof Blob ? bundle : new Blob([bundle], { type: "application/octet-stream" }),
   };
+  // Private WebKit already gave us the bytes. Reopening a generated Blob
+  // during a fast reload can fail as the old document loses access to it.
+  if (bundle instanceof ArrayBuffer) buffers.set(copy, bundle);
+  return copy;
 }
 
 // WebKit in private browsing can store bytes but rejects Blob fields. Retry
@@ -42,15 +53,23 @@ export async function storeVerified(
     await write(bytes);
   }
 }
-interface Library extends DBSchema {
+export type InboxSettings = {
+  enabled: boolean;
+  identity?: Signer;
+  name?: string;
+  fork?: string;
+};
+export interface Library extends DBSchema {
+  inboxes: { key: string; value: InboxSettings };
+  messages: { key: [string, string]; value: Row; indexes: { decision: string; bucket: string } };
   vaults: { key: string; value: Vault };
   owners: { key: string; value: CryptoKey };
   pinned: { key: string; value: boolean };
   projects: { key: string; value: Mirror };
   copies: { key: string; value: StoredReplica };
 }
-function database() {
-  return openDB<Library>("gitcommons.local", 3, {
+export function database() {
+  return openDB<Library>("gitcommons.local", 4, {
     upgrade(db, old) {
       if (old < 1) {
         db.createObjectStore("projects");
@@ -61,6 +80,12 @@ function database() {
         db.createObjectStore("pinned");
       }
       if (old < 3) db.createObjectStore("vaults");
+      if (old < 4) {
+        db.createObjectStore("inboxes");
+        const messages = db.createObjectStore("messages");
+        messages.createIndex("decision", "decisionKey", { unique: true });
+        messages.createIndex("bucket", "bucket");
+      }
     },
   });
 }
@@ -127,10 +152,11 @@ export async function save(
   previous: Replica | undefined,
   privateKey?: CryptoKey,
   vault?: Vault,
+  decision?: Decision,
 ) {
   const db = await database();
   try {
-    const tx = db.transaction(["projects", "copies", "owners", "vaults"], "readwrite");
+    const tx = db.transaction(["projects", "copies", "owners", "vaults", "messages"], "readwrite");
     const projects = tx.objectStore("projects");
     const current = (await projects.get(repo))?.replica;
     const next = copy.project.replica!;
@@ -148,9 +174,28 @@ export async function save(
         previous?.project.defaultBranch !== copy.project.defaultBranch)
     )
       throw new Error("This update would replace unrelated history.");
+    // The accepted commit and signed receipt are one durable operation.
+    // Check both the displayed branch and any concurrent review inside the transaction.
+    if (decision) {
+      const messages = tx.objectStore("messages");
+      const record = row(decision, true);
+      checkCapacity(decision, await messages.index("bucket").count(record.bucket));
+      const patch = await messages.get([decision.scope, decision.patch]);
+      if (
+        !current?.publisher ||
+        decision.destination !== repo ||
+        decision.commit !== next.head ||
+        current.publicKey !== decision.signer ||
+        patch?.message.kind !== "patch" ||
+        (await messages.index("decision").getKey(record.decisionKey!))
+      )
+        throw new Error("This patch has already been reviewed or the publisher changed.");
+    }
     await Promise.all([
       projects.put(copy.project, repo),
       tx.objectStore("copies").put(copy, repo),
+      decision &&
+        tx.objectStore("messages").add(row(decision, true), [decision.scope, decision.id]),
       vault && tx.objectStore("vaults").put(vault, repo),
       privateKey && tx.objectStore("owners").put(privateKey, repo),
       tx.done,

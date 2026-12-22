@@ -19,9 +19,9 @@ import { checkedBundle } from "../src/git/sync.ts";
 import { digest, signBranch, verify } from "../src/git/identity.ts";
 import { parseTree } from "../src/git/graph.ts";
 import { readObject } from "../src/git/pack.ts";
+import { pilots } from "./pilots.js";
 
 const directory = ".public-projects";
-const pilots = ["bitsocialnet/gitcommons", "bitsocialnet/5chan", "bitsocialnet/seedit"];
 const pin = publicSnapshot(process.env);
 const text = (repo, ...args) =>
   git(repo, ...args)

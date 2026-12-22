@@ -1,8 +1,9 @@
 import type { Mirror, FileEntry, FileView, Commit, ReadmeData } from "./types.ts";
-import { getReplica, snapshotKey, type Replica } from "./git/library.ts";
+import { getReplica, snapshotKey, readPack, type Replica } from "./git/library.ts";
 import { defaultRepo, replicas, savedSnapshots, publicProject } from "./project.ts";
 import { publicBlob, publicJson, readProject } from "./git/public.ts";
 import { parseTree } from "./git/graph.ts";
+import { readObject } from "./git/pack.ts";
 export const mirrorBase = (repo: string) =>
   repo === defaultRepo ? "./mirror/" : "./mirrors/" + repo + "/";
 const pageSize = 30;
@@ -20,13 +21,17 @@ async function read(url: string, signal: AbortSignal) {
 }
 const packs = new WeakMap<Replica, Promise<Uint8Array>>();
 async function object(copy: Replica, oid: string) {
-  if (!packs.has(copy))
-    packs.set(
-      copy,
-      copy.bundle.arrayBuffer().then((data) => new Uint8Array(data)),
-    );
-  const { readObject } = await import("./git/pack.ts");
-  return readObject((await packs.get(copy))!, copy.index, oid);
+  let pack = packs.get(copy);
+  if (!pack) {
+    // WebKit can cancel a Blob read during navigation. Observe it immediately
+    // and let the next file lookup retry instead of caching a failed read.
+    pack = readPack(copy).then((data) => new Uint8Array(data));
+    packs.set(copy, pack);
+    pack.catch(() => {
+      if (packs.get(copy) === pack) packs.delete(copy);
+    });
+  }
+  return readObject(await pack, copy.index, oid);
 }
 const localKey = (repo: string) => (replicas.has(repo) ? repo : snapshotKey(repo));
 export async function localBlob(repo: string, oid?: string, signal = new AbortController().signal) {
@@ -80,7 +85,11 @@ export async function loadFiles(key: string, signal: AbortSignal): Promise<FileV
   const file = { ...entry, type: entry.type };
   if (entry.type !== "blob" || !Number.isFinite(entry.size) || (entry.size ?? 0) > 1024 * 1024)
     return file;
-  const bytes = new Uint8Array(await (await blob(repo, entry.oid, signal)).arrayBuffer());
+  signal.throwIfAborted();
+  const bytes =
+    replicas.has(repo) || savedSnapshots.has(repo)
+      ? await object(await getReplica(localKey(repo)), entry.oid)
+      : new Uint8Array(await (await blob(repo, entry.oid, signal)).arrayBuffer());
   if (!bytes.includes(0)) {
     try {
       return {

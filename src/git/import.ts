@@ -1,6 +1,7 @@
 import type { Owner } from "./identity.ts";
 import { remember, snapshotKey, type Origin } from "./library.ts";
 import type { Mirror } from "../types.ts";
+import type { Submission, Target } from "../inbox/messages.ts";
 import { isRepo, mirrors, replicas, savedSnapshots } from "../project.ts";
 export function importBundle(
   repo: string,
@@ -27,10 +28,26 @@ export function keepSnapshot(
   return runImport({ repo: snapshot.repo, snapshot, bundle }, progress, signal);
 }
 
+export type Acceptance = {
+  target: Target;
+  patch: Submission;
+  expected: string;
+  committer: string;
+  note: string;
+};
+export function acceptPatch(
+  repo: string,
+  review: Acceptance,
+  progress: (n: number) => void,
+  signal: AbortSignal,
+) {
+  return runImport({ repo, review }, progress, signal);
+}
 function runImport(
   input: {
     repo: string;
-    bundle: Blob;
+    bundle?: Blob;
+    review?: Acceptance;
     invite?: Origin;
     anchor?: Origin;
     recovery?: Owner;

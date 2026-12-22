@@ -3,7 +3,8 @@ import { hexToBytes } from "@noble/hashes/utils.js";
 import { objectId, bundleHeader, readObject, check } from "./pack.ts";
 import { parseTree } from "./graph.ts";
 import type { Replica } from "./library.ts";
-import type { Edit } from "../patch.ts";
+import { createPatch, editable, type Edit } from "../patch.ts";
+import type { Submission } from "../inbox/messages.ts";
 
 const encode = (s: string) => new TextEncoder().encode(s);
 type Kind = "commit" | "tree" | "blob";
@@ -34,13 +35,16 @@ function builder(copy?: Replica) {
     if (!copy?.index.has(id) && !added.has(id))
       added.set(id, [header(7, size), new Uint8Array(hexToBytes(base)), compressed]);
   }
-  async function commit(tree: string, name: string, title: string) {
+  async function commit(tree: string, name: string, title: string, patch?: Submission) {
     check(
       name.trim() && name.length <= 100 && !/[<>\x00-\x1f]/.test(name),
       "Enter a valid Git author name.",
     );
-    const identity =
-      name.trim() + " <local@gitcommons.invalid> " + Math.floor(Date.now() / 1000) + " +0000";
+    const date = Math.floor(Date.now() / 1000) + " +0000";
+    const identity = name.trim() + " <local@gitcommons.invalid> " + date;
+    const author = patch
+      ? patch.name + " <" + patch.signer + "@gitcommons.invalid> " + date
+      : identity;
     const parent = copy ? "parent " + copy.project.head.sha + "\n" : "";
     const head = add(
       "commit",
@@ -50,11 +54,12 @@ function builder(copy?: Replica) {
           "\n" +
           parent +
           "author " +
-          identity +
+          author +
           "\ncommitter " +
           identity +
           "\n\n" +
           title +
+          (patch ? "\n\nGitCommons-Patch: " + patch.id : "") +
           "\n",
       ),
     );
@@ -97,13 +102,12 @@ export async function createRepository(readme: string, name: string) {
   return commit(add("tree", tree), name, "Initial commit");
 }
 
-export async function commitEdit(copy: Replica, edit: Edit, name: string) {
-  check(copy.project.head.sha === edit.sha, "The branch changed. Reopen the current file.");
-  const bytes = new Uint8Array(await copy.bundle.arrayBuffer());
-  const { add, commit } = builder(copy);
+function locate(copy: Replica, bytes: Uint8Array, path: string, sha: string) {
   const dirs: { tree: Uint8Array; position: number }[] = [];
-  let oid = copy.roots.get(edit.sha)!;
-  for (const component of edit.path.split("/")) {
+  let oid = copy.roots.get(sha);
+  check(oid, "The base commit is outside this branch.");
+  let mode = "";
+  for (const component of path.split("/")) {
     check(copy.index.get(oid)?.type === "tree");
     const tree = readObject(bytes, copy.index, oid).slice();
     const entries = parseTree(tree, copy.index);
@@ -113,17 +117,45 @@ export async function commitEdit(copy: Replica, edit: Edit, name: string) {
     for (let j = 0; j <= i; j++) position = tree.indexOf(0, position) + 21;
     dirs.push({ tree, position: position - 20 });
     oid = entries[i].oid;
+    mode = entries[i].mode;
   }
-  check(oid === edit.oid && copy.index.get(oid)?.type === "blob", "File has changed.");
+  return { oid, mode, dirs };
+}
+
+export async function commitEdit(copy: Replica, edit: Edit, name: string, patch?: Submission) {
+  const head = copy.project.head.sha;
+  if (!patch) check(head === edit.sha, "The branch changed. Reopen the current file.");
+  const bytes = new Uint8Array(await copy.bundle.arrayBuffer());
+  const { add, commit } = builder(copy);
+  const { oid: original, mode, dirs } = locate(copy, bytes, edit.path, head);
+  const entry = copy.index.get(original);
+  check(original === edit.oid && entry?.type === "blob", "File has changed.");
+  check(entry.size <= 1048576, "This file is too large to edit.");
   const before = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-    readObject(bytes, copy.index, oid),
+    readObject(bytes, copy.index, original),
   );
-  oid = add("blob", encode(before.slice(0, edit.start) + edit.insert + before.slice(edit.end)));
+  if (patch) {
+    // Unrelated commits may advance the branch. Never transplant offsets to
+    // a different file or change modes, even for a byte-identical symlink.
+    const base = locate(copy, bytes, edit.path, edit.sha);
+    check(
+      base.oid === original &&
+        base.mode === mode &&
+        editable(
+          { type: "blob", mode, name: edit.path, oid: original, size: entry.size, text: before },
+          edit.path,
+        ) &&
+        !before.includes("\0"),
+      "The base file or its permissions have changed.",
+    );
+    await createPatch(before, edit);
+  }
+  let oid = add("blob", encode(before.slice(0, edit.start) + edit.insert + before.slice(edit.end)));
   for (const { tree, position } of dirs.reverse()) {
     tree.set(hexToBytes(oid), position);
     oid = add("tree", tree);
   }
-  return commit(oid, name, edit.title);
+  return commit(oid, name, edit.title, patch);
 }
 
 // Native Git may reorder or recompress the pack when exporting another bundle.

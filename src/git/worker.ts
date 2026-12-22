@@ -2,7 +2,9 @@ import { save, saveSnapshot, state, storeVerified, type Origin } from "./library
 import { check, readObject } from "./pack.ts";
 import { signBranch, compatible, verify, checkOwner, type Owner } from "./identity.ts";
 import { checkedBundle, checkAdvance, preservesRecords } from "./sync.ts";
-import { repackUpdate } from "./create.ts";
+import { commitEdit, repackUpdate } from "./create.ts";
+import type { Acceptance } from "./import.ts";
+import { branchTarget, publicTarget, canReview, decide, readMessage } from "../inbox/messages.ts";
 import type { Mirror } from "../types.ts";
 import { parseTree } from "./graph.ts";
 
@@ -11,7 +13,8 @@ self.onmessage = async ({
 }: {
   data: {
     repo: string;
-    bundle: Blob;
+    bundle?: Blob;
+    review?: Acceptance;
     invite?: Origin;
     anchor?: Origin;
     recovery?: Owner;
@@ -20,8 +23,9 @@ self.onmessage = async ({
   };
 }) => {
   try {
-    const { repo, invite, anchor, recovery, create } = data;
+    const { repo, invite, anchor, recovery, create, review } = data;
     if (data.snapshot) {
+      check(data.bundle);
       const origin = await verify(data.snapshot);
       check(origin.repo === repo, "Wrong public project.");
       const { bytes, graph } = await checkedBundle(data.bundle, origin, (progress) =>
@@ -61,6 +65,25 @@ self.onmessage = async ({
       );
     }
     let bundle = data.bundle;
+    if (review) {
+      check(
+        copy && owner && current?.publisher && !invite && !recovery && !create && !bundle,
+        "Only this branch's publisher can accept patches.",
+      );
+      check(
+        current.signature === review.expected,
+        "The branch changed. Reload and review the patch again.",
+      );
+      const { target } = review;
+      const expected = target.origin
+        ? branchTarget(current)
+        : publicTarget(target.repo, target.branch);
+      check(target.id === expected.id && canReview(target, current), "Wrong patch destination.");
+      const patch = await readMessage(target, JSON.stringify(review.patch));
+      check(patch.kind === "patch", "Expected a signed patch.");
+      bundle = await commitEdit(copy, patch.edit, review.committer, patch);
+    }
+    check(bundle, "Missing Git bundle.");
     if (invite) {
       origin = await verify(invite);
       check(origin.repo === repo, "Invite names another repository.");
@@ -141,9 +164,21 @@ self.onmessage = async ({
       replica: { ...origin, publisher: Boolean(owner || signingKey), count: history.length },
     };
     self.postMessage({ progress: 0.95 });
+    const decision =
+      review && owner
+        ? await decide(
+            review.target,
+            origin,
+            owner,
+            review.patch.id,
+            review.note,
+            head,
+            vault?.certificate,
+          )
+        : undefined;
     // Store the verified bytes, independent of the selected file and its metadata.
     await storeVerified(bytes, (bundle) =>
-      save(repo, { bundle, index, roots, history, project }, copy, signingKey, newVault),
+      save(repo, { bundle, index, roots, history, project }, copy, signingKey, newVault, decision),
     );
     self.postMessage({ project });
   } catch (e) {

@@ -77,9 +77,9 @@ export function parseDescriptor(text: string): Origin {
 const encode = (values: unknown[]) => encoder.encode(JSON.stringify(values));
 const authorization = (o: Origin, signer: string) =>
   encode(["gitcommons/authorize-recovery/1", o.repo, o.branch, o.publicKey, o.key, signer]);
-const sign = async (key: CryptoKey, payload: Uint8Array<ArrayBuffer>) =>
+export const sign = async (key: CryptoKey, payload: Uint8Array<ArrayBuffer>) =>
   bytesToHex(new Uint8Array(await crypto.subtle.sign("Ed25519", key, payload)));
-async function checkSignature(
+export async function checkSignature(
   publicKey: string,
   signature: string,
   payload: Uint8Array<ArrayBuffer>,
@@ -96,7 +96,7 @@ async function checkSignature(
     "Invalid repository signature.",
   );
 }
-async function authority(origin: Origin, certificate?: Certificate) {
+export async function authority(origin: Origin, certificate?: Certificate) {
   if (!certificate) return origin.publicKey;
   const { signer, authorization: signature } = certificate;
   check(hex(signer, 64) && hex(signature, 128), "Invalid signing certificate.");
@@ -182,8 +182,8 @@ export function unwrap(vault: Vault, extractable: boolean) {
     ["sign"],
   );
 }
-export async function generateSigner() {
-  const pair = (await crypto.subtle.generateKey("Ed25519", true, [
+export async function generateSigner(extractable = true) {
+  const pair = (await crypto.subtle.generateKey("Ed25519", extractable, [
     "sign",
     "verify",
   ])) as CryptoKeyPair;

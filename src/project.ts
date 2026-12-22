@@ -71,6 +71,14 @@ export function parseRoute(hash: string): Route | null {
   if (hasProject(repo) && (tab === "issues" || tab === "patches")) {
     if (
       tab === "patches" &&
+      parts.length === 2 &&
+      parts[0] === "review" &&
+      /^[0-9a-f]{64}$/.test(parts[1]) &&
+      (publicProject(repo) || replicas.get(repo)?.replica?.signature)
+    )
+      return { repo, tab, review: parts[1] };
+    if (
+      tab === "patches" &&
       hasTranslations(repo) &&
       parts.length === 2 &&
       parts[0] === "translate" &&
