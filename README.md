@@ -9,7 +9,7 @@
 
 Create Git repositories in your browser, exchange entire branches directly with peers and discuss changes on Bitsocial.
 
-[Run the prototype](#run-gitcommons) · [Architecture brief](architecture-brief.md) · [Radicle research](radicle-research.md) · [Master plan context](master-plan-context.md)
+[Run the prototype](#run-gitcommons) · [Product plan](docs/product-plan.md) · [Architecture brief](architecture-brief.md) · [Radicle research](radicle-research.md) · [Master plan context](master-plan-context.md)
 
 </div>
 
@@ -172,6 +172,7 @@ Run `corepack yarn type-check`, `corepack yarn test`, `corepack yarn build` and 
 
 | Document | Contents |
 | --- | --- |
+| [Product plan](docs/product-plan.md) | The first projects, contribution workflow, adoption experiments and launch criteria |
 | [architecture-brief.md](architecture-brief.md) | A second architecture synthesis covering project pages, identity, discussions, issues, CI and a minimal prototype |
 | [radicle-research.md](radicle-research.md) | A deep dive on Radicle: its peer-to-peer architecture, Collaborative Objects, CI broker, social-layer gap and collaboration options |
 | [master-plan-context.md](master-plan-context.md) | The relevant Bitsocial master plan phases and the protocol primitives this project depends on |
@@ -350,6 +351,8 @@ These are the hard problems to settle at build time.
 8. **Scope of v1.** A read-only mirror plus Discussions first, or full collaboration from the start? (See [A staged path](#a-staged-path).)
 
 ## A staged path
+
+This is the original architecture sequence. The [product plan](docs/product-plan.md) sets the current order of work and puts public projects and contributions first.
 
 Pieces can ship as the protocol matures, instead of waiting for everything.
 
