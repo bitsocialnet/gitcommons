@@ -22,19 +22,22 @@ async function readJson(origin: Origin, name: string) {
 // An aborted navigation must not cancel a lookup shared by another reader.
 const projects = new Map<string, Promise<Mirror>>();
 export function readProject(origin: Origin): Promise<Mirror> {
-  const key = origin.digest;
+  const key = descriptor(origin);
   let pending = projects.get(key);
   if (!pending) {
     pending = (async () => {
-      const project: Mirror = await readJson(origin, "project");
+      const verified = await verify(origin);
+      const project: Mirror = await readJson(verified, "project");
       check(
         project.snapshot &&
-          project.head.sha === origin.head &&
-          descriptor(project.snapshot.origin) === descriptor(origin),
+          project.head.sha === verified.head &&
+          project.defaultBranch === verified.branch &&
+          project.name === verified.repo.split("/")[1],
         "Project revision changed. Reload the page.",
       );
-      await verify(origin);
-      return project;
+      // The service worker may have cached these Git facts during a prior
+      // deployment. Only the current catalog designates the peer group.
+      return { ...project, snapshot: { ...project.snapshot, origin: verified } };
     })();
     projects.set(key, pending);
     pending.catch(() => projects.delete(key));

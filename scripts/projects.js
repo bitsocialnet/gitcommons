@@ -129,7 +129,9 @@ export async function writeProject(repo, repository, head, dest, previous, previ
       head: { sha: head, author, subject, date },
       images,
       config,
-      snapshot: { origin, count: history.length, root, entries },
+      // One content URL may be shared by independent builds. The current
+      // catalog supplies the signed peer descriptor separately.
+      snapshot: { count: history.length, root, entries },
     });
     // The offset table is only needed below the root. A reader fetches the
     // compressed records of the selected object and its delta bases on demand.

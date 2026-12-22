@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { writeProject } from "../scripts/projects.js";
-import { verify } from "../src/git/identity.ts";
+import { signBranch, verify } from "../src/git/identity.ts";
 import { checkedBundle } from "../src/git/sync.ts";
 import { bundlePath, publicJson, publicBlob, readBundle, readProject } from "../src/git/public.ts";
 import {
@@ -129,6 +129,22 @@ test("a refresh verifies the existing bundle and preserves its peer group for th
   await assert.rejects(writeProject(repo, source, origin.head, next, origin, output), /checksum/);
   const original = await readFile(join(next, origin.digest, "branch.bundle"));
   assert.equal((await checkedBundle(new Blob([original]), origin)).graph.head, origin.head);
+});
+
+test("a new build can use cached Git metadata for the same pack but never stale peer credentials", async (t) => {
+  const { origin, output } = await fixture(t);
+  const { repo, head, branch, digest, size } = origin;
+  const next = (await signBranch({ repo, head, branch, digest, size })).origin;
+  const cached = JSON.parse(await readFile(join(output, digest, "project.json")));
+  assert.equal(cached.snapshot.origin, undefined);
+  cached.snapshot.origin = origin;
+  t.mock.method(globalThis, "fetch", async () => Response.json(cached));
+  const project = await readProject(next);
+  assert.deepEqual(project.snapshot.origin, next);
+  assert.deepEqual((await readProject(origin)).snapshot.origin, origin);
+  await assert.rejects(readProject({ ...next, signature: origin.signature }), /signature/);
+  const other = (await signBranch({ repo, head: "b".repeat(40), branch, digest, size })).origin;
+  await assert.rejects(readProject(other), /revision/);
 });
 
 test("the public route works before import without overriding a user's publisher", (t) => {
