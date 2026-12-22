@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import mark from "../design/logo/gitcommons-mark-on-light.svg";
 import darkMark from "../design/logo/gitcommons-mark-on-dark.svg";
+import { hasTranslations, mirrorHref } from "./project.ts";
 
 const layers = [
   {
@@ -39,14 +40,13 @@ export function Why() {
         <div className="l-copy">
           <h2 id="why-title">Git is already decentralized. GitHub isn’t.</h2>
           <p className="l-lead">
-            Every clone of a Git repository is a complete copy, so the code was never what kept
-            projects on GitHub. The lock-in is everything built around it: pull requests and issues,
-            profiles and stars, discussions, sponsors and CI.
+            A full Git clone takes your code and history with you. Your pull requests, issues,
+            discussions, stars, sponsors and CI stay on the platform.
           </p>
           <p className="l-lead">
-            GitCommons rebuilds each of those layers on open peer-to-peer networks, so no company
-            sits between a project and its community. Nobody can lock you out, sell your project or
-            change the rules under you.
+            GitCommons starts with what you can share today. Send a change as a Git patch, keep a
+            branch available to peers or bring a Bitsocial discussion into your project. The goal
+            is to make the rest of the forge portable too.
           </p>
         </div>
         <figure className="unbundle">
@@ -73,7 +73,7 @@ export function Why() {
                 </li>
               ))}
             </ul>
-            <figcaption>Each layer runs on an open network</figcaption>
+            <figcaption>The plan for an open forge</figcaption>
           </div>
         </figure>
       </div>
@@ -197,7 +197,7 @@ const steps = [
   },
   {
     name: "Contribute",
-    text: "Anyone can edit a file in the browser, preview the diff and send a patch, or fork the project under their own key.",
+    text: "Edit a file, preview the diff and send a review link or a Git patch to the maintainer. You can also commit the change to your own fork.",
   },
   {
     name: "Discuss",
@@ -211,7 +211,7 @@ export function Flow() {
     <section className="l-section flow" id="about" aria-labelledby="flow-title">
       <div className="wrap">
         <div className="l-copy">
-          <h2 id="flow-title">From first commit to first contributor, with no server in between.</h2>
+          <h2 id="flow-title">From first commit to first contributor.</h2>
           <p className="l-lead">
             GitCommons runs entirely in your browser. There is nothing to install, and you can start
             without an account.
@@ -227,6 +227,11 @@ export function Flow() {
                   {step.link[1]} <ArrowRight size={15} aria-hidden="true" />
                 </a>
               )}
+              {step.name === "Contribute" && hasTranslations("bitsocialnet/seedit") && (
+                <a href={mirrorHref("bitsocialnet/seedit", "patches")}>
+                  Translate Seedit <ArrowRight size={15} aria-hidden="true" />
+                </a>
+              )}
             </li>
           ))}
         </ol>
@@ -238,8 +243,8 @@ export function Flow() {
 const guarantees = [
   {
     icon: ShieldCheck,
-    title: "Signed history",
-    text: "Every update carries the publisher’s Ed25519 signature. Peers reject rollbacks, rewritten history and key changes before anything touches their copy.",
+    title: "Signed updates",
+    text: "When you follow a publisher, your browser checks their signature and the Git history before replacing your copy.",
   },
   {
     icon: Fingerprint,
@@ -259,12 +264,12 @@ const guarantees = [
   {
     icon: WifiOff,
     title: "Works offline",
-    text: "The app caches itself after your first visit. Repositories, drafts and keys stay in your browser.",
+    text: "Choose Save offline on a public project to keep a verified copy of the branch in your browser. Export a backup in case your browser clears its storage.",
   },
   {
     icon: PackageOpen,
-    title: "Leave with everything",
-    text: "Download a Git bundle and git clone it anywhere, or download GitCommons itself and run your own copy.",
+    title: "Take your code with you",
+    text: "Download the branch as a Git bundle and clone it with ordinary Git. You can also download GitCommons and run your own copy.",
   },
 ];
 
@@ -273,10 +278,10 @@ export function Guarantees() {
     <section className="l-section guarantees" id="trust" aria-labelledby="trust-title">
       <div className="wrap guarantees-grid">
         <div className="l-copy sticky">
-          <h2 id="trust-title">Built so you never depend on anyone, including us.</h2>
+          <h2 id="trust-title">Keep a copy you can use on your own.</h2>
           <p className="l-lead">
-            A forge is only independent if leaving costs nothing. Every guarantee below works today
-            in this prototype.
+            Your browser can hold the entire history of a branch. You choose when to share it,
+            who to follow and where to keep a backup.
           </p>
         </div>
         <ul className="guarantee-list">
@@ -469,16 +474,24 @@ export function Roadmap() {
 
 const questions: [string, ReactNode][] = [
   [
+    "Where do the public projects come from?",
+    "The site packages public Git branches from GitHub at build time. It chooses the revision and signs each snapshot. That signature identifies the snapshot and does not verify the authors. Open the source link to compare the commit with upstream.",
+  ],
+  [
+    "How do I send a change?",
+    "Choose Patches on a public project. Edit a file or suggest a translation, then preview the diff. Share the review link or the patch with a maintainer yourself. The link contains your proposed text. Saving it for review only saves it in this browser.",
+  ],
+  [
     "Do I need to run a server?",
     "No. GitCommons is a static web app. Repositories live in your browser and travel directly between peers. A seeder is optional and only keeps a copy reachable while your browser is closed.",
   ],
   [
     "What happens when I close the tab?",
-    "Your repositories stay saved in this browser. New peers can still fetch from anyone else who follows the project, in an open browser or a headless seeder. If no copy is online, they wait until one is.",
+    "Saved copies stay in this browser while its storage is available. Closing the tab stops it serving peers. For a peer transfer, someone else needs to be seeding the same copy in an open browser or a standalone seeder.",
   ],
   [
     "Can I keep my project on GitHub?",
-    "Yes. Import any branch as a Git bundle and keep pushing to GitHub as usual. GitCommons copies are plain Git, so you lose nothing if you stop.",
+    "Yes. Import a branch as a Git bundle and keep pushing to GitHub as usual. Import a newer bundle to update it. A bundle contains Git history and files. Issues, pull requests and release downloads stay on GitHub.",
   ],
   [
     "Do I need a token or a wallet?",
