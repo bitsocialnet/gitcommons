@@ -59,6 +59,7 @@ import Readme from "./readme.tsx";
 import Discussions from "./discussions.tsx";
 import Collaboration from "./collaboration.tsx";
 import { Review } from "./contribute.tsx";
+import { Patches, Translation } from "./patches.tsx";
 import "./style.css";
 
 const PeerPage = React.lazy(() => import("./git/peer-page.tsx"));
@@ -552,6 +553,10 @@ function LocalProject({ route }: { route: Route }) {
   const head = mirror?.head;
   const example = examples[route.repo];
   const config = mirror?.config || (example && { ...example, example: true });
+  // AskSeedit is a general question forum, not a patch submission queue.
+  const destination =
+    mirror?.config?.community ??
+    (route.repo === "bitsocialnet/5chan" ? example?.community : undefined);
   const info = {
     ...project,
     data: mirror && {
@@ -578,6 +583,16 @@ function LocalProject({ route }: { route: Route }) {
         <Notice resource={project} loading="Opening the published snapshot…" />
       ) : route.share ? (
         <Review key={route.share} repo={route.repo} token={route.share} />
+      ) : route.language ? (
+        <Translation
+          key={route.language + mirror.head.sha}
+          repo={route.repo}
+          head={mirror.head.sha}
+          language={route.language}
+          community={destination}
+        />
+      ) : route.tab === "patches" && !route.id && mirror.snapshot ? (
+        <Patches repo={route.repo} head={mirror.head.sha} community={destination} />
       ) : route.tab === "issues" || route.tab === "patches" ? (
         <>
           {route.tab === "patches" && !route.id && (
@@ -603,7 +618,7 @@ function LocalProject({ route }: { route: Route }) {
           <Onboarding repo={route.repo} />
         )
       ) : (
-        <MirrorBrowser community={config?.community} route={route} project={current} />
+        <MirrorBrowser community={destination} route={route} project={current} />
       )}
     </ProjectLayout>
   );

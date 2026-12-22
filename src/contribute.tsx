@@ -1,6 +1,13 @@
 import { useRef, lazy, Suspense, useState, useEffect } from "react";
 import { Download, PencilLine, Link2 } from "lucide-react";
-import { mirrorHref, replicas } from "./project.ts";
+import {
+  hasProject,
+  isRepo,
+  mirrorHref,
+  publicProject,
+  replicas,
+  savedSnapshots,
+} from "./project.ts";
 import {
   change,
   createPatch,
@@ -10,7 +17,7 @@ import {
   type Edit,
   type Base,
 } from "./patch.ts";
-import { getReplica } from "./git/library.ts";
+import { getReplica, snapshotKey } from "./git/library.ts";
 import { loadFiles } from "./snapshot.ts";
 import { Notice, useResource } from "./resource.tsx";
 import { Diff } from "./collaboration.tsx";
@@ -23,7 +30,8 @@ function LocalCommit({ edit }: { edit: Edit }) {
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
   const original = replicas.get(edit.repo)?.replica;
-  const fork = Boolean(original?.signature && !original.publisher);
+  const snapshot = publicProject(edit.repo);
+  const fork = !!snapshot || Boolean(original?.signature && !original.publisher);
   const [name, setName] = useState("");
   async function save(author: string) {
     const ctrl = new AbortController();
@@ -36,10 +44,24 @@ function LocalCommit({ edit }: { edit: Edit }) {
         import("./git/create.ts"),
       ]);
       const repo = fork ? name.trim().toLowerCase() : edit.repo;
-      if (fork && replicas.has(repo)) throw new Error("Choose a new name for the fork.");
-      const bundle = await commitEdit(await getReplica(edit.repo), edit, author);
+      if (fork && (!isRepo(repo) || hasProject(repo)))
+        throw new Error("Choose an unused owner/repository name for the fork.");
+      const bundle = await commitEdit(
+        await getReplica(snapshot ? snapshotKey(edit.repo) : edit.repo),
+        edit,
+        author,
+      );
       // A fork must not overwrite a copy saved under its name while this commit was being built.
-      const project = await importBundle(repo, bundle, setProgress, ctrl.signal, undefined, undefined, undefined, fork);
+      const project = await importBundle(
+        repo,
+        bundle,
+        setProgress,
+        ctrl.signal,
+        undefined,
+        undefined,
+        undefined,
+        fork,
+      );
       location.hash = mirrorHref(repo, "files", project.head.sha, edit.path);
     } catch (e) {
       setProgress(undefined);
@@ -50,9 +72,11 @@ function LocalCommit({ edit }: { edit: Edit }) {
     <details className="local-commit">
       <summary>{fork ? "Commit to a fork" : "Commit to local branch"}</summary>
       <p>
-        {fork
-          ? "Create a new repository identity. Your saved copy will keep following the original publisher."
-          : "This browser signs the new branch tip. Peers can receive it when you seed."}
+        {snapshot
+          ? "Apply this patch to a new local branch under your own key. The public project and its upstream stay unchanged."
+          : fork
+            ? "Create a new repository identity. Your saved copy will keep following the original publisher."
+            : "This browser signs the new branch tip. Peers can receive it when you seed."}
       </p>
       <form
         onSubmit={(e) => {
@@ -86,7 +110,23 @@ function LocalCommit({ edit }: { edit: Edit }) {
     </details>
   );
 }
-function Preview({
+const reviewKey = (repo: string) => "gitcommons.reviews:" + repo;
+export function keptReviews(repo: string): string[] {
+  try {
+    const values = JSON.parse(localStorage.getItem(reviewKey(repo)) || "[]");
+    if (!Array.isArray(values)) return [];
+    return values.slice(0, 30).filter((token) => {
+      try {
+        return typeof token === "string" && !!readEdit(repo, token);
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    return [];
+  }
+}
+export function Preview({
   proposal,
   author,
   community,
@@ -100,6 +140,24 @@ function Preview({
   const [status, setStatus] = useState("");
   const hash = reviewHash(edit);
   const link = hash && new URL(hash, location.href).href;
+  const token = hash?.split("/").at(-1);
+  const [kept, setKept] = useState(() => !!token && keptReviews(edit.repo).includes(token));
+  const snapshot = publicProject(edit.repo);
+  const current = snapshot?.head ?? replicas.get(edit.repo)?.head.sha;
+  function toggle() {
+    if (!token) return;
+    try {
+      const tokens = keptReviews(edit.repo).filter((item) => item !== token);
+      if (!kept && tokens.length >= 30)
+        return setStatus("Remove a saved patch before keeping another.");
+      if (!kept) tokens.unshift(token);
+      localStorage.setItem(reviewKey(edit.repo), JSON.stringify(tokens));
+      setKept(!kept);
+      setStatus(kept ? "Removed from this browser." : "Saved in Patches on this device.");
+    } catch {
+      setStatus("Unable to save this review. Keep the link instead.");
+    }
+  }
   useEffect(() => {
     const download = URL.createObjectURL(new Blob([diff], { type: "text/x-patch" }));
     setUrl(download);
@@ -109,7 +167,7 @@ function Preview({
     if (!link) return;
     try {
       await navigator.clipboard.writeText(link);
-      setStatus("Review link copied.");
+      setStatus("Review link copied. Send it to the maintainer to share your change.");
     } catch {
       setStatus("Select the link above and copy it manually.");
     }
@@ -126,16 +184,37 @@ function Preview({
       <div className="changes">
         <Diff diff={diff} />
       </div>
-      {replicas.get(edit.repo)?.head.sha === edit.sha && <LocalCommit edit={edit} />}
+      {current && current !== edit.sha ? (
+        <p>
+          This change targets an earlier commit. Check the{" "}
+          <a href={mirrorHref(edit.repo, "files", current, edit.path)}>current file</a> before
+          applying it.
+        </p>
+      ) : current && (!snapshot || savedSnapshots.has(edit.repo)) ? (
+        <LocalCommit edit={edit} />
+      ) : snapshot && !author ? (
+        <p>
+          Use <strong>Save offline</strong> above to try this change in a local fork.
+        </p>
+      ) : null}
       <div className="actions">
         {url && (
-          <a className="primary" href={url} download={edit.path.split("/").at(-1) + ".patch"}>
+          <a
+            className={link && author ? "subtle" : "primary"}
+            href={url}
+            download={edit.path.split("/").at(-1) + ".patch"}
+          >
             <Download size={15} /> Download patch
           </a>
         )}
         {link && (
-          <button className="subtle" onClick={copy}>
+          <button className={author ? "primary" : "subtle"} onClick={copy}>
             <Link2 size={16} /> Copy review link
+          </button>
+        )}
+        {snapshot && link && (
+          <button className="subtle" onClick={toggle}>
+            {kept ? "Remove saved patch" : "Save for review"}
           </button>
         )}
       </div>
@@ -157,11 +236,13 @@ function Preview({
       ) : (
         <p>This change is too large for a review link. Share the patch file instead.</p>
       )}
-      <p>
-        Review the diff before applying it. From a clean checkout at{" "}
-        <code>{edit.sha.slice(0, 8)}</code>, run <code>git apply --check &lt;patch-file&gt;</code>,
-        then <code>git apply &lt;patch-file&gt;</code>.
-      </p>
+      {!author && (
+        <p>
+          Review the diff before applying it. From a clean checkout at{" "}
+          <code>{edit.sha.slice(0, 8)}</code>, run <code>git apply --check &lt;patch-file&gt;</code>
+          , then <code>git apply &lt;patch-file&gt;</code>.
+        </p>
+      )}
       {author &&
         (community && hash && hash.length < 8000 ? (
           <Suspense fallback={<p>Loading discussion tools…</p>}>
@@ -185,9 +266,9 @@ function Preview({
         ) : (
           <p>
             {!community
-              ? "No community is linked to this repository."
+              ? "Nothing is published automatically."
               : "This patch is too large to post."}{" "}
-            Share directly with a maintainer.
+            Share the link or patch directly with a maintainer.
           </p>
         ))}
     </article>

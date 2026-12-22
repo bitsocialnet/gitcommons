@@ -40,6 +40,10 @@ export function mirrorHref(repo: string, tab = "files", rev?: string, path = "")
   );
 }
 export const commitHref = (repo: string, sha: string) => "#/" + repo + "/commit/" + sha;
+export const hasTranslations = (repo: string) =>
+  !!publicProject(repo) && ["bitsocialnet/seedit", "bitsocialnet/5chan"].includes(repo);
+export const translationHref = (repo: string, language: string) =>
+  "#/" + repo + "/patches/translate/" + language;
 export const repoPattern = /^[a-z0-9](?:[a-z0-9-]{0,38})\/[a-z0-9_.-]{1,100}$/i;
 export const isRepo = (text: string) =>
   repoPattern.test(text) && ![".", ".."].includes(text.split("/")[1]);
@@ -65,6 +69,14 @@ export function parseRoute(hash: string): Route | null {
       ? { repo, tab: "history", id: parts[0] }
       : null;
   if (hasProject(repo) && (tab === "issues" || tab === "patches")) {
+    if (
+      tab === "patches" &&
+      hasTranslations(repo) &&
+      parts.length === 2 &&
+      parts[0] === "translate" &&
+      /^[a-z]{2,3}$/.test(parts[1])
+    )
+      return { repo, tab, language: parts[1] };
     if (
       tab === "patches" &&
       parts.length === 2 &&

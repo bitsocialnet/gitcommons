@@ -95,7 +95,13 @@ export async function readBundle(
   progress: (n: number) => void,
 ) {
   await verify(origin);
-  const response = await fetch(bundlePath(origin), { signal, credentials: "omit" });
+  // Chrome can mix cached 206 records with a compressed full response and
+  // fail the download partway through. IndexedDB holds the verified copy.
+  const response = await fetch(bundlePath(origin), {
+    signal,
+    credentials: "omit",
+    cache: "no-store",
+  });
   check(response.ok && response.body, "The bundle is unavailable. Try a peer or reload the page.");
   const stream = response.body.getReader();
   const parts: BlobPart[] = [];
@@ -123,6 +129,7 @@ async function slice(origin: Origin, start: number, end: number, signal: AbortSi
   const response = await fetch(bundlePath(origin), {
     signal,
     credentials: "omit",
+    cache: "no-store",
     headers: { Range: "bytes=" + start + "-" + (end - 1) },
   });
   // The portable ZIP is often run from a simple HTTP server without Range support.

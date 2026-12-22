@@ -71,6 +71,7 @@ test("the public export pins one branch, supports sparse history and never inclu
   const requests = [];
   let corrupt = false;
   t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (url.endsWith(".bundle")) assert.equal(options.cache, "no-store");
     const data = await readFile(join(base, url));
     const range = options.headers?.Range;
     if (!range) return new Response(data);
@@ -125,6 +126,9 @@ test("the public route works before import without overriding a user's publisher
   assert.equal(hasProject(repo), true);
   assert.equal(parseRoute(base).tab, "files");
   assert.equal(parseRoute(base + "/patches/share/abc").share, "abc");
+  assert.equal(parseRoute(base + "/patches/translate/it").language, "it");
+  for (const code of ["..", "en.json", "en/it", "a%2fb"])
+    assert.equal(parseRoute(base + "/patches/translate/" + code), null);
   assert.deepEqual(parseRoute(base + "/commit/" + "1".repeat(40)), {
     repo,
     tab: "history",
@@ -136,6 +140,7 @@ test("the public route works before import without overriding a user's publisher
   savedSnapshots.set(repo, { snapshot: { origin: { repo, head: "offline" } } });
   assert.equal(publicProject(repo).head, "offline");
   replicas.set(repo, { replica: { publisher: true } });
+  assert.equal(parseRoute(base + "/patches/translate/it"), null);
   assert.equal(publicProject(repo), undefined);
   assert.equal(hasProject(repo), true);
 });

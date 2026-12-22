@@ -114,9 +114,13 @@ Accounts use `wss://rpc.bitsocialforge.com` by default. Set `VITE_FORGE_RPC_URL`
 
 ### Contribute in the browser
 
-Open a saved project under **Files**, select a regular UTF-8 text file up to 1 MiB and choose **Edit file**. Drafts stay in local storage for this origin, path and commit. **Preview changes** generates a unified Git patch. Download it or copy the review link. The link contains the proposed text in its fragment. Treat it as public and use a host that has the same project and base commit. The reviewer’s browser checks the original Git blob and recreates the diff. Large changes may require the patch download.
+Open a public or saved project under **Files**, select a regular UTF-8 text file up to 1 MiB and choose **Edit file**. Drafts stay in local storage for this origin, path and commit. **Preview changes** generates a unified Git patch. Download it or copy the review link. The link contains the proposed text in its fragment. Treat it as public and use a host that has the same project and base commit. The reviewer’s browser checks the original Git blob and recreates the diff. Large changes may require the patch download.
 
-On projects with a linked community, **Submit to …** opens a public Bitsocial post for small changes. **Publish patch** starts the normal community challenge flow. Reviewers can open the patch from the discussion and reply in the thread. The GitCommons pilot has no linked community yet. Share its patches directly.
+On Seedit and 5chan, choose **Patches → Suggest a translation**, then search for a phrase by wording or key. The form checks the original formatting, tags and placeholders. To link directly to the Italian editor, append `#/bitsocialnet/seedit/patches/translate/it` to the app URL. Use the corresponding language directory for other languages.
+
+On a public project, **Save for review** keeps a link in this browser's **Patches** tab. For a proposal based on the current tip, **Save offline → Commit to a fork** creates a new local repository with the change. The original copy stays intact. To use Git locally, inspect the diff, check out the displayed base in a clean checkout, then run `git apply --check <patch-file>` and `git apply <patch-file>`. The maintainer still chooses whether to commit and send the change upstream.
+
+On projects with a contribution community, **Submit to …** opens a public Bitsocial post for small changes. **Publish patch** starts the normal community challenge flow. Reviewers can open the patch from the discussion and reply in the thread. Share GitCommons and Seedit pilot patches directly. AskSeedit is a general question forum.
 
 ### Run offline
 
@@ -176,7 +180,7 @@ Pass `--collaboration` to also run the contribution check and save the record ID
 
 ### Verify the browser build
 
-Run `corepack yarn type-check`, `corepack yarn test`, `corepack yarn build` and `corepack yarn test:p2p`. The last command needs Chrome or `CHROMIUM_PATH` pointing to Chromium. It caches the production build in six isolated profiles, shuts down the HTTP server and exercises signed updates, forks, encrypted backups, recovery, seeder restarts and automatic sync over real WebRTC. A loopback tracker handles test offers and answers. Use `corepack yarn preview` to try the app.
+Run `corepack yarn type-check`, `corepack yarn test`, `corepack yarn build` and `corepack yarn test:p2p` with GitCommons' full public history available. The last command needs Chrome or `CHROMIUM_PATH` pointing to Chromium. It verifies public browsing, peer delivery, offline patch review, native Git clones and forks. Include the full catalog with `corepack yarn build:public` to also test a one-line Seedit translation. Six more isolated browser profiles exercise signed updates, forks, encrypted backups, recovery, seeder restarts and automatic sync over real WebRTC with the HTTP server shut down. A loopback tracker handles test offers and answers. Use `corepack yarn preview` to try the app.
 
 ## Documents
 

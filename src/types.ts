@@ -5,6 +5,7 @@ export type Route = {
   rev?: string;
   id?: string;
   share?: string;
+  language?: string;
   address?: string;
   cid?: string;
 };

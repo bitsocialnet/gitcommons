@@ -223,6 +223,55 @@ async function recover(page, path, expected) {
   assert.equal(restored.origin.signature, expected.signature);
   assert.equal(restored.origin.publicKey, expected.publicKey);
 }
+// Run this when the three public projects are included. Keep the HTTP cache
+// enabled so a full download after byte ranges exercises real Chrome behavior.
+async function translation() {
+  const writer = await browser.newPage();
+  const reviewer = await browser.newPage();
+  try {
+    await writer.goto(url);
+    await writer.locator(".directory").waitFor();
+    const path = "#/bitsocialnet/seedit/patches";
+    if (!(await writer.locator('.repo-title a[href="#/bitsocialnet/seedit/files"]').count())) return;
+    const contribute = writer.locator('.directory a[href="' + path + '"]');
+    await contribute.click();
+    await writer.getByLabel("Suggest a translation").selectOption("it");
+    await writer.locator(".phrase-search button").first().click();
+    const phrase = writer.getByLabel("Suggested wording");
+    await phrase.fill((await phrase.inputValue()) + " (fixture)");
+    await click(writer, "Preview changes");
+    const link = await writer.getByLabel("Review link").inputValue();
+    assert.ok(link.startsWith(url + path + "/share/"));
+    await reviewer.goto(link);
+    await reviewer.locator(".proposal .changes").waitFor();
+    const saving = reviewer.waitForEvent("download");
+    await click(reviewer, "Download patch");
+    const patch = join(dir, "italian.patch");
+    await (await saving).saveAs(patch);
+    await reviewer.getByRole("button", { name: /^Save offline/ }).click();
+    await reviewer.getByText("Verified offline copy").waitFor({ timeout: 180000 });
+    await reviewer.waitForFunction(() => navigator.serviceWorker.controller);
+    await reviewer.context().setOffline(true);
+    await reviewer.reload();
+    assert.match(await reviewer.locator(".proposal .changes").innerText(), /\(fixture\)/);
+    const getting = reviewer.waitForEvent("download");
+    await click(reviewer, "Download Git bundle");
+    const checkout = join(dir, "seedit");
+    await (await getting).saveAs(checkout + ".bundle");
+    execFileSync("git", ["clone", "--quiet", "--template=", checkout + ".bundle", checkout]);
+    execFileSync("git", ["-C", checkout, "apply", "--check", patch]);
+    execFileSync("git", ["-C", checkout, "apply", patch]);
+    assert.equal(
+      execFileSync("git", ["-C", checkout, "diff", "--numstat"], { encoding: "utf8" }).trim(),
+      "1\t1\tpublic/translations/it/default.json",
+    );
+    console.log("Passed Seedit translation, offline review and one-line Git patch");
+  } finally {
+    await writer.context().close();
+    await reviewer.context().close();
+  }
+}
+
 async function publicProjects() {
   const [source, reader] = await Promise.all([client(), client()]);
   const repo = "bitsocialnet/gitcommons";
@@ -260,6 +309,17 @@ async function publicProjects() {
   // The recipient disconnects before verifying the bytes.
   await source.getByText(/Seeding · \d+ connected · [1-9].* served/).waitFor();
   await click(source, "Stop seeding");
+  // The author can send a small edit as a URL fragment without a server or an account.
+  await click(source, "Patches");
+  await click(source, "Improve the README");
+  await click(source, "Edit file");
+  const editor = source.getByLabel("File contents");
+  const before = await editor.inputValue();
+  const after = before + "\nBrowser review fixture.\n";
+  await editor.fill(after);
+  await click(source, "Preview changes");
+  const link = await source.getByLabel("Review link").inputValue();
+  assert.ok(link.startsWith(url + "#/" + repo + "/patches/share/"));
   await source.context().close();
   await reader.context().setOffline(true);
   await reader.reload();
@@ -284,11 +344,46 @@ async function publicProjects() {
   execFileSync("git", ["-C", clone, "fsck", "--full"]);
   const head = execFileSync("git", ["-C", clone, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   assert.equal(await reader.locator(".snapshot-summary code").getAttribute("title"), head);
+  await reader.goto(link);
+  await reader.getByText(/Shared proposal/).waitFor();
+  await click(reader, "Save for review");
+  await click(reader, "Patches");
+  await reader.reload();
+  await reader.locator(".topics a").filter({ hasText: "Update README.md" }).click();
+  assert.equal(await reader.getByLabel("Review link").inputValue(), link);
+  const patch = join(dir, "readme.patch");
+  const saving = reader.waitForEvent("download");
+  await click(reader, "Download patch");
+  await (await saving).saveAs(patch);
+  execFileSync("git", ["-C", clone, "apply", "--check", patch]);
+  execFileSync("git", ["-C", clone, "apply", patch]);
+  assert.equal(await readFile(join(clone, "README.md"), "utf8"), after);
+
+  await click(reader, "Commit to a fork");
+  await reader.getByLabel("Author name").fill("Reviewer");
+  await reader.getByLabel("Fork name").fill("reader/accepted");
+  await click(reader, "Save fork");
+  await reader.waitForSelector(".blob-source");
+  assert.equal(await reader.locator(".blob-source").textContent(), after);
+  const fork = join(dir, "accepted");
+  const forkDownload = reader.waitForEvent("download");
+  await click(reader, "Download Git bundle");
+  await (await forkDownload).saveAs(fork + ".bundle");
+  execFileSync("git", ["clone", "--quiet", "--template=", fork + ".bundle", fork]);
+  execFileSync("git", ["-C", fork, "fsck", "--full"]);
+  assert.equal(execFileSync("git", ["-C", fork, "rev-parse", "HEAD^"], { encoding: "utf8" }).trim(), head);
+  assert.equal(await readFile(join(fork, "README.md"), "utf8"), after);
+  await reader.goto(project);
+  await click(reader, "README.md");
+  assert.equal(await reader.locator(".blob-source").textContent(), before);
+  assert.deepEqual(await hash(reader), digest);
+  assert.deepEqual(forbidden, []);
   await reader.context().close();
-  console.log("Passed public project, Range reads, WebRTC without HTTP Git, offline browsing and git fsck", head);
+  console.log("Passed public project, Range reads, WebRTC without HTTP Git, offline review, git apply and fork fsck", head);
 }
 try {
   await publicProjects();
+  await translation();
   announcements = 0;
   const [a, b, c, d, e, f] = await Promise.all(Array.from({ length: 6 }, () => client()));
   await server.close();

@@ -183,6 +183,7 @@ function Repository({ repo }: { repo: string }) {
           </a>
         )}
         {data?.replica && <a href={"#/seed/" + repo}>Share</a>}
+        {data?.snapshot && <a href={mirrorHref(repo, "patches")}>Contribute</a>}
         {error && <span>Mirror unavailable</span>}
         {data?.config || examples[repo] ? (
           <a href={"#/" + repo + "/discussions"}>Discussions</a>
