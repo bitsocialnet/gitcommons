@@ -131,6 +131,27 @@ test("a refresh verifies the existing bundle and preserves its peer group for th
   assert.equal((await checkedBundle(new Blob([original]), origin)).graph.head, origin.head);
 });
 
+test("a public refresh accepts a descendant and keeps both branch exports independently usable", async (t) => {
+  const { origin, base, source, output, git } = await fixture(t);
+  const privateHead = git("rev-parse", "HEAD");
+  git("switch", "-q", "master");
+  await writeFile(join(source, "readme.md"), "Updated documentation\n");
+  git("commit", "-qam", "Update docs");
+  const head = git("rev-parse", "HEAD");
+  const next = join(base, "next");
+  const updated = await writeProject(repo, source, head, next, origin, output);
+  assert.equal(updated.head, head);
+  assert.notEqual(updated.digest, origin.digest);
+  for (const [root, snapshot] of [[output, origin], [next, updated]]) {
+    const bytes = await readFile(join(root, snapshot.digest, "branch.bundle"));
+    const { graph } = await checkedBundle(new Blob([bytes]), snapshot);
+    assert.equal(graph.head, snapshot.head);
+    assert.ok(graph.roots.has(origin.head));
+    assert.equal(graph.roots.has(head), snapshot === updated);
+    assert.equal(graph.roots.has(privateHead), false);
+  }
+});
+
 test("a new build can use cached Git metadata for the same pack but never stale peer credentials", async (t) => {
   const { origin, output } = await fixture(t);
   const { repo, head, branch, digest, size } = origin;

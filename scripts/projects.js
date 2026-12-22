@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { bundle, git, publicSnapshot } from "./export-mirror.js";
 import { checkedBundle } from "../src/git/sync.ts";
-import { signBranch, verify } from "../src/git/identity.ts";
+import { digest, signBranch, verify } from "../src/git/identity.ts";
 import { parseTree } from "../src/git/graph.ts";
 import { readObject } from "../src/git/pack.ts";
 
@@ -28,32 +28,61 @@ const text = (repo, ...args) =>
     .toString()
     .trim();
 
-function upstream(repo, dest) {
-  execFileSync(
-    "git",
-    [
-      "clone",
-      "--bare",
-      "--template=",
-      "--no-tags",
-      "--single-branch",
-      "--branch",
-      "master",
-      "https://github.com/" + repo + ".git",
-      dest,
-    ],
-    {
-      env: {
-        PATH: process.env.PATH,
-        GIT_CONFIG_NOSYSTEM: "1",
-        GIT_CONFIG_GLOBAL: "/dev/null",
-        GIT_TERMINAL_PROMPT: "0",
-        GIT_ALLOW_PROTOCOL: "https",
-      },
-      timeout: 180000,
-      stdio: ["ignore", "inherit", "inherit"],
-    },
-  );
+async function upstream(repo, dest, previous) {
+  const url = "https://github.com/" + repo + ".git";
+  const env = {
+    PATH: process.env.PATH,
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_TERMINAL_PROMPT: "0",
+    GIT_ALLOW_PROTOCOL: "https",
+    GIT_HTTP_LOW_SPEED_LIMIT: "512",
+    GIT_HTTP_LOW_SPEED_TIME: "90",
+  };
+  const options = { env, cwd: tmpdir(), timeout: 600000, stdio: ["ignore", "inherit", "inherit"] };
+  if (previous) await verify(previous);
+  const cached = previous && resolve(directory, previous.digest, "branch.bundle");
+  if (cached && existsSync(cached)) {
+    // Fetch into a disposable bare clone of the verified branch. Unchanged
+    // projects transfer no Git objects, and a rewrite cannot replace the tip.
+    const bytes = readFileSync(cached);
+    if (bytes.length !== previous.size || (await digest(bytes)) !== previous.digest)
+      throw new Error("Cached public bundle checksum mismatch.");
+    execFileSync("git", ["clone", "--bare", "--template=", "--no-tags", cached, resolve(dest)], {
+      ...options,
+      env: { ...env, GIT_ALLOW_PROTOCOL: "file" },
+    });
+    execFileSync(
+      "git",
+      [
+        "-C",
+        resolve(dest),
+        "fetch",
+        "--no-tags",
+        "--no-recurse-submodules",
+        url,
+        "refs/heads/master:refs/heads/master",
+      ],
+      options,
+    );
+  } else {
+    execFileSync(
+      "git",
+      [
+        "clone",
+        "--bare",
+        "--template=",
+        "--no-tags",
+        "--single-branch",
+        "--branch",
+        "master",
+        url,
+        resolve(dest),
+      ],
+      options,
+    );
+  }
+  return { source: dest, head: text(dest, "rev-parse", "--verify", "refs/heads/master^{commit}") };
 }
 
 // A typical first visit needs only the current files. Preserve index order
@@ -201,9 +230,14 @@ async function prepare({ local, pinned = false } = {}) {
           throw new Error("Expected the public origin for " + repo);
         head = text(source, "rev-parse", "--verify", "refs/remotes/origin/master^{commit}");
       } else {
-        source = join(stage, name + ".git");
-        upstream(repo, source);
-        head = text(source, "rev-parse", "--verify", "refs/heads/master^{commit}");
+        try {
+          ({ source, head } = await upstream(repo, join(stage, name + ".git"), previous[repo]));
+        } catch (error) {
+          console.error("Could not refresh " + repo + " from GitHub.");
+          if (existsSync(manifest))
+            console.error("The existing catalog is unchanged. Run yarn build to use it offline.");
+          throw error;
+        }
       }
       catalog[repo] = await writeProject(repo, source, head, next, previous[repo], directory);
     }
