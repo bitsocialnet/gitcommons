@@ -13,12 +13,41 @@ export type Replica = {
   roots: Map<string, string>;
   history: Commit[];
 };
+type StoredReplica = Omit<Replica, "bundle"> & { bundle: Blob | ArrayBuffer };
+function openCopy({ bundle, ...data }: StoredReplica): Replica {
+  return {
+    ...data,
+    bundle:
+      bundle instanceof Blob ? bundle : new Blob([bundle], { type: "application/octet-stream" }),
+  };
+}
+
+// WebKit in private browsing can store bytes but rejects Blob fields. Retry
+// the complete transaction, including its guard against concurrent updates.
+export async function storeVerified(
+  bytes: ArrayBuffer,
+  write: (bundle: Blob | ArrayBuffer) => Promise<void>,
+) {
+  try {
+    await write(new Blob([bytes], { type: "application/octet-stream" }));
+  } catch (error) {
+    if (
+      !(
+        error instanceof DOMException &&
+        error.name === "UnknownError" &&
+        /blob/i.test(error.message)
+      )
+    )
+      throw error;
+    await write(bytes);
+  }
+}
 interface Library extends DBSchema {
   vaults: { key: string; value: Vault };
   owners: { key: string; value: CryptoKey };
   pinned: { key: string; value: boolean };
   projects: { key: string; value: Mirror };
-  copies: { key: string; value: Replica };
+  copies: { key: string; value: StoredReplica };
 }
 function database() {
   return openDB<Library>("gitcommons.local", 3, {
@@ -50,7 +79,7 @@ export async function remember() {
 // The prefix cannot appear in owner/repo. Catalog snapshots are read-only and
 // never share a database key with a personal repository or a publisher vault.
 export const snapshotKey = (repo: string) => "@" + repo;
-export async function saveSnapshot(copy: Replica) {
+export async function saveSnapshot(copy: StoredReplica) {
   const { origin } = copy.project.snapshot!;
   const key = snapshotKey(origin.repo);
   const db = await database();
@@ -86,7 +115,7 @@ export async function state(repo: string) {
       tx.objectStore("owners").get(repo),
       tx.objectStore("vaults").get(repo),
     ]);
-    return { copy, owner, vault };
+    return { copy: copy && openCopy(copy), owner, vault };
   } finally {
     db.close();
   }
@@ -94,7 +123,7 @@ export async function state(repo: string) {
 
 export async function save(
   repo: string,
-  copy: Replica,
+  copy: StoredReplica,
   previous: Replica | undefined,
   privateKey?: CryptoKey,
   vault?: Vault,
@@ -182,7 +211,7 @@ export function getReplica(repo: string) {
           saved.publisher !== publisher
         )
           throw new Error("The saved copy changed. Reload to open it.");
-        return record!;
+        return openCopy(record!);
       } finally {
         db.close();
       }

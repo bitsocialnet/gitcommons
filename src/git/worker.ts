@@ -1,4 +1,4 @@
-import { save, saveSnapshot, state, type Origin } from "./library.ts";
+import { save, saveSnapshot, state, storeVerified, type Origin } from "./library.ts";
 import { check, readObject } from "./pack.ts";
 import { signBranch, compatible, verify, checkOwner, type Owner } from "./identity.ts";
 import { checkedBundle, checkAdvance, preservesRecords } from "./sync.ts";
@@ -39,7 +39,9 @@ self.onmessage = async ({
         head: { sha, author, date, subject },
         snapshot: { origin, count: history.length, root, entries },
       };
-      await saveSnapshot({ bundle: new Blob([bytes]), project, history, index, roots });
+      await storeVerified(bytes, (bundle) =>
+        saveSnapshot({ bundle, project, history, index, roots }),
+      );
       self.postMessage({ project });
       return;
     }
@@ -140,8 +142,9 @@ self.onmessage = async ({
     };
     self.postMessage({ progress: 0.95 });
     // Store the verified bytes, independent of the selected file and its metadata.
-    const saved = new Blob([bytes], { type: "application/octet-stream" });
-    await save(repo, { bundle: saved, index, roots, history, project }, copy, signingKey, newVault);
+    await storeVerified(bytes, (bundle) =>
+      save(repo, { bundle, index, roots, history, project }, copy, signingKey, newVault),
+    );
     self.postMessage({ project });
   } catch (e) {
     self.postMessage({ error: e instanceof Error ? e.message : "Unable to save the Git bundle." });
