@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -72,28 +73,35 @@ function tipObjects(bytes, index, root) {
   return tip;
 }
 
-export async function writeProject(repo, repository, head, dest, previous) {
+export async function writeProject(repo, repository, head, dest, previous, previousRoot) {
   if (!pilots.includes(repo) || !/^[a-f0-9]{40}$/.test(head))
     throw new Error("Invalid public project.");
   if (text(repository, "rev-parse", "--is-shallow-repository") !== "false")
     throw new Error("Public projects require complete Git history.");
+  if (previous) {
+    await verify(previous);
+    if (previous.repo !== repo || previous.branch !== "master")
+      throw new Error("Unexpected project in the previous catalog.");
+  }
   const temp = mkdtempSync(join(tmpdir(), "gc-bundle-"));
   try {
     const output = join(temp, "output");
     mkdirSync(output);
-    const file = bundle(repository, "master", head, output);
-    const data = readFileSync(file);
-    const { bytes, graph, hash } = await checkedBundle(new Blob([data]));
+    // Git can pack the same history differently on two runs. Reusing an
+    // unchanged, reverified bundle keeps existing browsers and seeders together.
+    const existing =
+      previousRoot &&
+      previous?.head === head &&
+      join(previousRoot, previous.digest, "branch.bundle");
+    const reuse = existing && existsSync(existing);
+    const data = readFileSync(reuse ? existing : bundle(repository, "master", head, output));
+    const { bytes, graph, hash } = await checkedBundle(
+      new Blob([data]),
+      reuse ? previous : undefined,
+    );
     if (graph.head !== head || graph.branch !== "master") throw new Error("Unexpected Git branch.");
-    if (previous) {
-      await verify(previous);
-      if (
-        previous.repo !== repo ||
-        previous.branch !== graph.branch ||
-        !graph.roots.has(previous.head)
-      )
-        throw new Error(repo + " would discard published history. The old catalog was kept.");
-    }
+    if (previous && !graph.roots.has(previous.head))
+      throw new Error(repo + " would discard published history. The old catalog was kept.");
     // This one-use key lets existing WebRTC clients and standalone seeders exchange
     // exactly this snapshot. It never acts as a maintainer or signs a later head.
     const origin =
@@ -155,8 +163,25 @@ async function prepare({ local, pinned = false } = {}) {
   try {
     const manifest = join(directory, "catalog.json");
     const previous = existsSync(manifest) ? JSON.parse(readFileSync(manifest, "utf8")) : {};
-    if (existsSync(directory) && !existsSync(manifest))
-      throw new Error("Expected a generated project catalog.");
+    if (existsSync(directory)) {
+      const paths = new Set(Object.values(previous).map((origin) => origin.digest));
+      if (!existsSync(manifest) || Object.keys(previous).some((name) => !pilots.includes(name)))
+        throw new Error("Expected a generated project catalog.");
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        if (entry.name === "catalog.json" && entry.isFile()) continue;
+        if (!entry.isDirectory() || !paths.has(entry.name) || !/^[a-f0-9]{64}$/.test(entry.name))
+          throw new Error("Unexpected content in " + directory + ". Leaving it untouched.");
+        for (const file of readdirSync(join(directory, entry.name), { withFileTypes: true })) {
+          if (
+            !file.isFile() ||
+            !["project.json", "index.json", "tip.json", "history.json", "branch.bundle"].includes(
+              file.name,
+            )
+          )
+            throw new Error("Unexpected content in the project snapshot. Leaving it untouched.");
+        }
+      }
+    }
     for (const repo of pinned ? pilots.slice(0, 1) : pilots) {
       const name = repo.split("/")[1];
       let source, head;
@@ -178,7 +203,7 @@ async function prepare({ local, pinned = false } = {}) {
         upstream(repo, source);
         head = text(source, "rev-parse", "--verify", "refs/heads/master^{commit}");
       }
-      catalog[repo] = await writeProject(repo, source, head, next, previous[repo]);
+      catalog[repo] = await writeProject(repo, source, head, next, previous[repo], directory);
     }
     writeFileSync(join(next, "catalog.json"), JSON.stringify(catalog));
     if (existsSync(directory)) renameSync(directory, old);

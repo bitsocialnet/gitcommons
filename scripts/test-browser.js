@@ -291,6 +291,10 @@ async function publicProjects() {
   assert.equal((await inspect(source, repo)).origin, undefined);
   const digest = await hash(source);
   await click(source, "Share this snapshot");
+  const seederFile = join(dir, "public.gcseed");
+  const gettingSeed = source.waitForEvent("download");
+  await click(source, "Download seeder file");
+  await (await gettingSeed).saveAs(seederFile);
   await click(source, "Start seeding");
   await source.getByText("Stop seeding").waitFor();
   await source.reload();
@@ -379,6 +383,24 @@ async function publicProjects() {
   assert.deepEqual(await hash(reader), digest);
   assert.deepEqual(forbidden, []);
   await reader.context().close();
+
+  // Both browsers are gone. A third visitor has only the app and its
+  // directory metadata. No Git data may come from the HTTP server.
+  const hosted = await daemon([seederFile, "--tracker", local], join(dir, "public-seed"));
+  const third = await client();
+  await third.context().route("**/projects/**", (route) => {
+    forbidden.push(route.request().url());
+    return route.abort();
+  });
+  await third.goto(project);
+  await third.locator(".public-bar summary").click();
+  await third.getByRole("button", { name: /Connect to peers/ }).click();
+  await third.getByText("Verified offline copy").waitFor({ timeout: 35000 });
+  await stop(hosted.child);
+  assert.deepEqual(await hash(third), digest);
+  assert.deepEqual(forbidden, []);
+  await third.context().close();
+  console.log("Passed public branch recovery from a standalone seeder after both browsers closed");
   console.log("Passed public project, Range reads, WebRTC without HTTP Git, offline review, git apply and fork fsck", head);
 }
 try {

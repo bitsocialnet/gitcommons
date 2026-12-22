@@ -121,6 +121,16 @@ test("the public export pins one branch, supports sparse history and never inclu
   );
 });
 
+test("a refresh verifies the existing bundle and preserves its peer group for the same public tip", async (t) => {
+  const { origin, base, source, output } = await fixture(t);
+  const next = join(base, "next");
+  assert.deepEqual(await writeProject(repo, source, origin.head, next, origin, output), origin);
+  await writeFile(join(output, origin.digest, "branch.bundle"), "damaged");
+  await assert.rejects(writeProject(repo, source, origin.head, next, origin, output), /checksum/);
+  const original = await readFile(join(next, origin.digest, "branch.bundle"));
+  assert.equal((await checkedBundle(new Blob([original]), origin)).graph.head, origin.head);
+});
+
 test("the public route works before import without overriding a user's publisher", (t) => {
   const base = "#/" + repo;
   catalog[repo] = { repo, head: "latest" };

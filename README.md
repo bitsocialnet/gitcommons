@@ -49,7 +49,7 @@ The public build fetches GitCommons, 5chan and Seedit anonymously and verifies c
 
 Browsing uses byte ranges from the static host to read individual Git objects. **Save offline** verifies the full default branch in a worker and stores it separately from personal repositories and keys. If a local repository already has the same name, it takes precedence. The portable ZIP includes small public projects up to 8 MiB per bundle. Export larger copies separately.
 
-**Share this snapshot** lets browsers seed the public copy across visits or download a read-only seeder file. A second visitor can choose **Get from peers** for the same snapshot. A project page shows direct connections to this browser, not a network-wide count. The site selects the revision. Each export uses a one-time snapshot signing key, separate from any maintainer identity. A new build can create a new peer group even for the same Git commit. Use **Update copy** to move to it. Personal signed branches and their long-lived invites still work independently.
+**Share this snapshot** lets browsers seed the public copy across visits or download a read-only seeder file. A second visitor can choose **Get from peers** for the same snapshot. A project page counts connections to this browser only. The site selects the revision. Each export uses a one-time snapshot signing key, separate from any maintainer identity. Keeping the generated catalog between builds preserves the peer group for unchanged tips. A clean build can create a new group for the same Git commit. Use **Update copy** to move to it. Personal signed branches and their long-lived invites still work independently.
 
 ### Replicate a repository
 
