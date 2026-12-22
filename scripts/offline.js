@@ -67,7 +67,7 @@ export async function offline(directory, dev = false) {
     for (const { digest, size } of Object.values(JSON.parse(readFileSync(catalog)))) {
       if (!/^[0-9a-f]{64}$/.test(digest)) throw new Error("Invalid public project digest.");
       mkdirSync(path("projects/" + digest), { recursive: true });
-      for (const filename of ["project.json", "history.json", "index.json", "branch.bundle"]) {
+      for (const filename of ["project.json", "history.json", "tip.json", "index.json", "branch.bundle"]) {
         const file = digest + "/" + filename;
         copyFileSync(".public-projects/" + file, path("projects/" + file));
         projects.push("projects/" + file);

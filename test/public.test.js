@@ -69,11 +69,13 @@ test("the public export pins one branch, supports sparse history and never inclu
   await verify(origin);
   const signal = new AbortController().signal;
   const requests = [];
+  const metadata = [];
   let corrupt = false;
   t.mock.method(globalThis, "fetch", async (url, options) => {
     if (url.endsWith(".bundle")) assert.equal(options.cache, "no-store");
     const data = await readFile(join(base, url));
     const range = options.headers?.Range;
+    if (url.endsWith(".json")) metadata.push(url.split("/").at(-1));
     if (!range) return new Response(data);
     requests.push(range);
     const [, from, to] = range.match(/^bytes=(\d+)-(\d+)$/);
@@ -91,6 +93,9 @@ test("the public export pins one branch, supports sparse history and never inclu
   );
   assert.equal(project.snapshot.count, 5);
   assert.equal(requests.length, 0);
+  const fileAtHead = await publicBlob(origin, project.snapshot.entries[0].oid, signal);
+  assert.equal(await fileAtHead.text(), versions.at(-1).text);
+  assert.deepEqual(metadata, ["project.json", "tip.json"]);
   assert.equal((await publicJson(origin, "history/" + origin.head, signal)).length, 5);
   for (const { head, text } of versions) {
     const { tree } = await publicJson(origin, "commits/" + head, signal);
@@ -98,6 +103,7 @@ test("the public export pins one branch, supports sparse history and never inclu
     assert.equal(await (await publicBlob(origin, entry.oid, signal)).text(), text);
   }
   assert.ok(requests.length > 0);
+  assert.equal(metadata.filter((name) => name === "index.json").length, 1);
   await assert.rejects(
     publicJson(origin, "commits/" + git("rev-parse", "HEAD"), signal),
     /outside/,

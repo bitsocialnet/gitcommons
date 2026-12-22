@@ -19,8 +19,7 @@ async function readJson(origin: Origin, name: string) {
   return response.json();
 }
 
-// Keep one table per open project, with no Git object bodies. An aborted
-// navigation must not cancel an in-flight lookup shared by another reader.
+// An aborted navigation must not cancel a lookup shared by another reader.
 const projects = new Map<string, Promise<Mirror>>();
 export function readProject(origin: Origin): Promise<Mirror> {
   const key = origin.digest;
@@ -44,12 +43,12 @@ export function readProject(origin: Origin): Promise<Mirror> {
 }
 
 const tables = new Map<string, Promise<Table>>();
-function table(origin: Origin): Promise<Table> {
-  const key = origin.digest;
+function table(origin: Origin, name: "tip" | "index"): Promise<Table> {
+  const key = origin.digest + "/" + name;
   let pending = tables.get(key);
   if (!pending) {
     pending = (async () => {
-      const { roots, records } = (await readJson(origin, "index")) as {
+      const { roots, records } = (await readJson(origin, name)) as {
         roots: [string, string][];
         records: Row[];
       };
@@ -75,6 +74,14 @@ function table(origin: Origin): Promise<Table> {
     pending.catch(() => tables.delete(key));
   }
   return pending;
+}
+
+async function objectIndex(origin: Origin, oid: string) {
+  if (!tables.has(origin.digest + "/index")) {
+    const { index } = await table(origin, "tip");
+    if (index.has(oid)) return index;
+  }
+  return (await table(origin, "index")).index;
 }
 
 const histories = new Map<string, Promise<Commit[]>>();
@@ -195,7 +202,7 @@ async function object(origin: Origin, index: Index, oid: string, signal: AbortSi
 }
 
 export async function publicBlob(origin: Origin, oid: string, signal: AbortSignal) {
-  const { index } = await table(origin);
+  const index = await objectIndex(origin, oid);
   check(index.get(oid)?.type === "blob", "Expected a Git blob.");
   return new Blob([new Uint8Array(await object(origin, index, oid, signal))], {
     type: "application/octet-stream",
@@ -209,9 +216,14 @@ export async function publicJson(origin: Origin, file: string, signal: AbortSign
   if (kind === "history" && oid === origin.head) return publicHistory(origin);
   if (kind === "commits" && oid === origin.head) return { tree: snapshot.root };
   if (kind === "trees" && oid === snapshot.root) return snapshot.entries;
-  const { index, roots } = await table(origin);
-  if (kind === "commits" && roots.has(oid)) return { tree: roots.get(oid) };
-  if (kind === "trees" && index.get(oid)?.type === "tree")
-    return parseTree(await object(origin, index, oid, signal), index);
+  if (kind === "commits") {
+    const { roots } = await table(origin, "index");
+    if (roots.has(oid)) return { tree: roots.get(oid) };
+  }
+  if (kind === "trees") {
+    const index = await objectIndex(origin, oid);
+    if (index.get(oid)?.type === "tree")
+      return parseTree(await object(origin, index, oid, signal), index);
+  }
   throw new Error("This commit is outside the public snapshot.");
 }

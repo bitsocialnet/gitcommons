@@ -55,6 +55,23 @@ function upstream(repo, dest) {
   );
 }
 
+// A typical first visit needs only the current files. Preserve index order
+// so the browser sees every delta base before any records that depend on it.
+function tipObjects(bytes, index, root) {
+  const tip = new Set();
+  const seen = new Set();
+  function visit(oid) {
+    if (seen.has(oid)) return;
+    seen.add(oid);
+    for (let key = oid; key && !tip.has(key); key = index.get(key).base) tip.add(key);
+    if (index.get(oid).type !== "tree") return;
+    for (const child of parseTree(readObject(bytes, index, oid), index))
+      if (child.type !== "commit") visit(child.oid);
+  }
+  visit(root);
+  return tip;
+}
+
 export async function writeProject(repo, repository, head, dest, previous) {
   if (!pilots.includes(repo) || !/^[a-f0-9]{40}$/.test(head))
     throw new Error("Invalid public project.");
@@ -108,10 +125,18 @@ export async function writeProject(repo, repository, head, dest, previous) {
     });
     // The offset table is only needed below the root. A reader fetches the
     // compressed records of the selected object and its delta bases on demand.
-    json("index", {
-      roots: [...roots],
-      records: [...index].map(([id, e]) => [id, e.type, e.start, e.end, e.rawSize, e.size, e.base]),
-    });
+    const records = [...index].map(([id, e]) => [
+      id,
+      e.type,
+      e.start,
+      e.end,
+      e.rawSize,
+      e.size,
+      e.base,
+    ]);
+    const tip = tipObjects(new Uint8Array(bytes), index, root);
+    json("tip", { roots: [[head, root]], records: records.filter(([id]) => tip.has(id)) });
+    json("index", { roots: [...roots], records });
     json("history", history);
     writeFileSync(join(path, "branch.bundle"), data);
     console.log(repo, head, history.length, "commits,", data.length, "bytes");
