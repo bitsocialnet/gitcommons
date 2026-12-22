@@ -60,7 +60,12 @@ import Discussions from "./discussions.tsx";
 import Collaboration from "./collaboration.tsx";
 import { Review } from "./contribute.tsx";
 import { Patches, Translation } from "./patches.tsx";
+import { resumeInboxes } from "./inbox/client.ts";
+import { useOpenCount } from "./inbox/panel.tsx";
+import { PatchReview } from "./inbox/review.tsx";
+import { InboxLink, Activity } from "./inbox/activity.tsx";
 import "./style.css";
+import "./inbox/inbox.css";
 
 const PeerPage = React.lazy(() => import("./git/peer-page.tsx"));
 const RadicleExplore = React.lazy(() => import("./radicle/page.tsx").then((m) => ({ default: m.RadicleExplore })));
@@ -372,6 +377,7 @@ function ProjectLayout({
 }: Details & { route: Route; info: Resource<Meta>; children: React.ReactNode }) {
   const { repo, tab } = route;
   const session = useSession(repo);
+  const openPatches = useOpenCount(repo);
   const [owner, name] = repo.split("/");
   const meta = info.data;
   useEffect(() => {
@@ -517,7 +523,12 @@ function ProjectLayout({
                 href={projectHref(repo, "patches")}
                 aria-current={tab === "patches" ? "page" : undefined}
               >
-                <GitPullRequest size={16} /> Patches
+                <GitPullRequest size={16} /> <span>Patches</span>
+                {openPatches > 0 && (
+                  <small className="patch-count" aria-label={openPatches + " open patches"}>
+                    {openPatches}
+                  </small>
+                )}
               </a>
             )}
             <a
@@ -581,12 +592,21 @@ function LocalProject({ route }: { route: Route }) {
   const [, rerender] = useState(0);
   useEffect(() => {
     function refreshed(event: Event) {
-      if ((event as CustomEvent).detail === snapshotKey(route.repo)) rerender(n => n + 1);
+      const key = (event as CustomEvent).detail;
+      if (key === snapshotKey(route.repo) || key === route.repo || route.tab === "patches")
+        rerender((n) => n + 1);
     }
     window.addEventListener("gitcommons-saved", refreshed);
-    return () => window.removeEventListener("gitcommons-saved", refreshed);
-  }, [route.repo]);
-  const mirror = (publicProject(route.repo) && savedSnapshots.get(route.repo)) || project.data;
+    window.addEventListener("gitcommons-refreshed", refreshed);
+    return () => {
+      window.removeEventListener("gitcommons-saved", refreshed);
+      window.removeEventListener("gitcommons-refreshed", refreshed);
+    };
+  }, [route.repo, route.tab]);
+  const mirror =
+    replicas.get(route.repo) ||
+    (publicProject(route.repo) && savedSnapshots.get(route.repo)) ||
+    project.data;
   const current = mirror && mirror !== project.data ? { data: mirror, retry: project.retry, error: undefined } : project;
   const head = mirror?.head;
   const example = examples[route.repo];
@@ -619,6 +639,8 @@ function LocalProject({ route }: { route: Route }) {
     <ProjectLayout route={route} info={info} commit={commit} mirror={mirror} config={config}>
       {!mirror || project.error ? (
         <Notice resource={project} loading="Opening the published snapshot…" />
+      ) : route.review ? (
+        <PatchReview key={route.review} repo={route.repo} id={route.review} />
       ) : route.share ? (
         <Review key={route.share} repo={route.repo} token={route.share} />
       ) : route.language ? (
@@ -629,7 +651,7 @@ function LocalProject({ route }: { route: Route }) {
           language={route.language}
           community={destination}
         />
-      ) : route.tab === "patches" && !route.id && mirror.snapshot ? (
+      ) : route.tab === "patches" && !route.id && (mirror.snapshot || mirror.replica?.signature) ? (
         <Patches repo={route.repo} head={mirror.head.sha} community={destination} />
       ) : route.tab === "issues" || route.tab === "patches" ? (
         <>
@@ -749,6 +771,7 @@ function App() {
             <ReaderBoundary>
               <AccountButton />
             </ReaderBoundary>
+            <InboxLink />
             <Theme />
             <ReaderBoundary>
               <Settings />
@@ -769,6 +792,8 @@ function App() {
         </ReaderBoundary>
       ) : home ? (
         <Home open={() => dialog.current?.showModal()} />
+      ) : hash === "#/inbox" ? (
+        <Activity />
       ) : profile ? (
         <ReaderBoundary key={hash}>
           <Profile address={profile} />
@@ -806,7 +831,10 @@ function App() {
   );
 }
 remember()
-  .then(resume)
+  .then(() => {
+    resumeInboxes();
+    return resume();
+  })
   .catch(() => {
     document.documentElement.dataset.storageError = "true";
   })

@@ -6,6 +6,9 @@ import { hasTranslations, mirrorHref, translationHref } from "./project.ts";
 import { Notice, useResource } from "./resource.tsx";
 import { loadFiles } from "./snapshot.ts";
 import { replacePhrase, translationStrings } from "./translation.ts";
+import { Inbox } from "./inbox/panel.tsx";
+import { useInbox } from "./inbox/client.ts";
+import { forProject, destination } from "./inbox/target.ts";
 
 const folder = "public/translations";
 const names = new Intl.DisplayNames(["en"], { type: "language" });
@@ -43,57 +46,63 @@ function LanguagePicker({ repo, head }: Target) {
 
 export function Patches({ repo, head, community }: Target) {
   const tokens = keptReviews(repo);
+  const { enabled, rows, fork } = useInbox(repo);
+  const inboxFirst = enabled || rows.length > 0 || !!destination(forProject(repo)!, fork);
+  const root = useResource(loadFiles, JSON.stringify([repo, head, ""]));
+  const readme =
+    root.data?.type === "tree" &&
+    root.data.entries.find((item) => item.type === "blob" && /^readme\.md$/i.test(item.name));
   return (
     <>
+      {inboxFirst && <Inbox repo={repo} />}
       <section className="patch-start">
         <h2>Suggest a change</h2>
-        <p>
-          Choose a file, edit it and send the maintainer a review link or a Git patch. No sign-up
-          required.
-        </p>
+        <p>Edit a file, preview the diff and submit it here. No account required.</p>
         <div className="actions">
-          <a className="primary" href={mirrorHref(repo, "files", head, "README.md")}>
-            <PencilLine size={15} /> Improve the README
-          </a>
-          <a className="subtle" href={mirrorHref(repo)}>
+          {readme && (
+            <a className="primary" href={mirrorHref(repo, "files", head, readme.name)}>
+              <PencilLine size={15} /> Improve the README
+            </a>
+          )}
+          <a className={readme ? "subtle" : "primary"} href={mirrorHref(repo)}>
             Choose a file
           </a>
         </div>
         {hasTranslations(repo) && <LanguagePicker repo={repo} head={head} />}
         {community && (
           <p>
-            Public proposals appear in <a href={mirrorHref(repo, "discussions")}>{community}</a>.
+            You can also discuss changes in{" "}
+            <a href={mirrorHref(repo, "discussions")}>{community}</a>.
           </p>
         )}
       </section>
-      <div className="section-bar">
-        <h2>Saved for review</h2>
-        <small>This browser only</small>
-      </div>
-      {!tokens.length ? (
-        <p className="notice">
-          Choose <strong>Save for review</strong> on a patch to find it here later.
-        </p>
-      ) : (
-        <ul className="topics">
-          {tokens.map((token) => {
-            const edit = readEdit(repo, token);
-            return (
-              <li key={token}>
-                <a href={mirrorHref(repo, "patches") + "/share/" + token}>
-                  <GitPullRequest size={17} />
-                  <span className="topic-text">
-                    <strong>{edit.title}</strong>
-                    <small>
-                      {edit.path} · {edit.sha.slice(0, 8)}
-                      {edit.sha !== head && " · Earlier revision"}
-                    </small>
-                  </span>
-                </a>
-              </li>
-            );
-          })}
-        </ul>
+      {!inboxFirst && <Inbox repo={repo} />}
+      {tokens.length > 0 && (
+        <>
+          <div className="section-bar">
+            <h2>Saved for review</h2>
+            <small>This browser only</small>
+          </div>
+          <ul className="topics">
+            {tokens.map((token) => {
+              const edit = readEdit(repo, token);
+              return (
+                <li key={token}>
+                  <a href={mirrorHref(repo, "patches") + "/share/" + token}>
+                    <GitPullRequest size={17} />
+                    <span className="topic-text">
+                      <strong>{edit.title}</strong>
+                      <small>
+                        {edit.path} · {edit.sha.slice(0, 8)}
+                        {edit.sha !== head && " · Earlier revision"}
+                      </small>
+                    </span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
     </>
   );

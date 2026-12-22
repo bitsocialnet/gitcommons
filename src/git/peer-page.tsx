@@ -503,10 +503,17 @@ function TransferPage({ invite, sender }: { invite: Invite; sender: boolean }) {
                         yarn seed --store ~/gc/{repo} ~/Downloads/{repo.replace("/", "-")}.gcseed
                       </pre>
                       <p>
-                        Append <code>--direct</code> to serve by pairing code without trackers.
+                        Add <code>--patches</code> to store and relay patches and decisions while
+                        browsers are closed. Use <code>--direct</code> for Git pairing without trackers.
                         Restart with the same store and omit the file.
                       </p>
                     </details>
+                    {replicas.get(repo)?.replica?.publisher && (
+                      <p>
+                        To receive contributions, open <a href={mirrorHref(repo, "patches")}>Patches</a>{" "}
+                        and choose <strong>Connect inbox</strong>. Branch seeding and patch sync are separate.
+                      </p>
+                    )}
                   </div>
                 </>
               )}

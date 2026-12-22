@@ -19,6 +19,7 @@ import {
 } from "./project.ts";
 import { loadMirrorProject } from "./snapshot.ts";
 import { useResource } from "./resource.tsx";
+import { useOpenCount } from "./inbox/panel.tsx";
 import { Compare, Faq, Flow, Guarantees, Halves, Roadmap, Why } from "./landing.tsx";
 
 function Forest({
@@ -144,13 +145,18 @@ export const descriptions: Record<string, string> = {
 };
 function Repository({ repo }: { repo: string }) {
   const { data, error, retry } = useResource(loadMirrorProject, repo);
+  const open = useOpenCount(repo);
   // A followed repository can save a new revision while this row stays mounted.
   useEffect(() => {
     function saved(event: Event) {
       if ((event as CustomEvent<string>).detail === repo) retry();
     }
     window.addEventListener("gitcommons-saved", saved);
-    return () => window.removeEventListener("gitcommons-saved", saved);
+    window.addEventListener("gitcommons-refreshed", saved);
+    return () => {
+      window.removeEventListener("gitcommons-saved", saved);
+      window.removeEventListener("gitcommons-refreshed", saved);
+    };
   }, [repo, retry]);
   return (
     <li>
@@ -183,7 +189,11 @@ function Repository({ repo }: { repo: string }) {
           </a>
         )}
         {data?.replica && <a href={"#/seed/" + repo}>Share</a>}
-        {data?.snapshot && <a href={mirrorHref(repo, "patches")}>Contribute</a>}
+        {(data?.snapshot || data?.replica?.signature) && (
+          <a href={mirrorHref(repo, "patches")}>
+            {open ? "Patches (" + open + ")" : data.snapshot ? "Contribute" : "Patches"}
+          </a>
+        )}
         {error && <span>Mirror unavailable</span>}
         {data?.config || examples[repo] ? (
           <a href={"#/" + repo + "/discussions"}>Discussions</a>

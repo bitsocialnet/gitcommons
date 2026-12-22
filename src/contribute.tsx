@@ -20,7 +20,10 @@ import {
 import { getReplica, snapshotKey } from "./git/library.ts";
 import { loadFiles } from "./snapshot.ts";
 import { Notice, useResource } from "./resource.tsx";
-import { Diff } from "./collaboration.tsx";
+import { PatchDiff } from "./inbox/diff.tsx";
+import { forProject } from "./inbox/target.ts";
+import { SubmitPatch } from "./inbox/submit.tsx";
+import type { Submission } from "./inbox/messages.ts";
 
 const Composer = lazy(() => import("./composer.tsx"));
 type Proposal = { edit: Edit; diff: string };
@@ -130,12 +133,18 @@ export function Preview({
   proposal,
   author,
   community,
+  submitted,
+  previous,
 }: {
   proposal: Proposal;
   author?: boolean;
   community?: string;
+  submitted?: () => void;
+  previous?: Submission;
 }) {
   const { edit, diff } = proposal;
+  const inbox = author && forProject(edit.repo);
+  const Export = inbox ? "details" : "div";
   const [url, setUrl] = useState("");
   const [status, setStatus] = useState("");
   const hash = reviewHash(edit);
@@ -181,9 +190,10 @@ export function Preview({
           {edit.path} at {edit.sha.slice(0, 8)}
         </a>
       </p>
-      <div className="changes">
-        <Diff diff={diff} />
-      </div>
+      <PatchDiff diff={diff} path={edit.path} />
+      {inbox && (
+        <SubmitPatch target={inbox} edit={edit} submitted={submitted} previous={previous} />
+      )}
       {current && current !== edit.sha ? (
         <p>
           This change targets an earlier commit. Check the{" "}
@@ -197,45 +207,48 @@ export function Preview({
           Use <strong>Save offline</strong> above to try this change in a local fork.
         </p>
       ) : null}
-      <div className="actions">
-        {url && (
-          <a
-            className={link && author ? "subtle" : "primary"}
-            href={url}
-            download={edit.path.split("/").at(-1) + ".patch"}
-          >
-            <Download size={15} /> Download patch
-          </a>
+      <Export className="patch-export">
+        {inbox && <summary>Download or share manually</summary>}
+        <div className="actions">
+          {url && (
+            <a
+              className={link && author ? "subtle" : "primary"}
+              href={url}
+              download={edit.path.split("/").at(-1) + ".patch"}
+            >
+              <Download size={15} /> Download patch
+            </a>
+          )}
+          {link && (
+            <button className={author ? "primary" : "subtle"} onClick={copy}>
+              <Link2 size={16} /> Copy review link
+            </button>
+          )}
+          {snapshot && link && (
+            <button className="subtle" onClick={toggle}>
+              {kept ? "Remove saved patch" : "Save for review"}
+            </button>
+          )}
+        </div>
+        {link ? (
+          <>
+            <input
+              aria-label="Review link"
+              readOnly
+              value={link}
+              onFocus={(e) => e.target.select()}
+            />
+            <p>
+              {status && <span role="status">{status} </span>}Anyone with the link and the base
+              commit can read the change.{" "}
+              {["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) &&
+                "This host is local. On another device, open the same repository and paste everything from # onward."}
+            </p>
+          </>
+        ) : (
+          <p>This change is too large for a review link. You can still download the patch.</p>
         )}
-        {link && (
-          <button className={author ? "primary" : "subtle"} onClick={copy}>
-            <Link2 size={16} /> Copy review link
-          </button>
-        )}
-        {snapshot && link && (
-          <button className="subtle" onClick={toggle}>
-            {kept ? "Remove saved patch" : "Save for review"}
-          </button>
-        )}
-      </div>
-      {link ? (
-        <>
-          <input
-            aria-label="Review link"
-            readOnly
-            value={link}
-            onFocus={(e) => e.target.select()}
-          />
-          <p>
-            {status && <span role="status">{status} </span>}Anyone with the link and the base commit
-            can read the change.{" "}
-            {["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) &&
-              "This host is local. On another device, open the same repository and paste everything from # onward."}
-          </p>
-        </>
-      ) : (
-        <p>This change is too large for a review link. Share the patch file instead.</p>
-      )}
+      </Export>
       {!author && (
         <p>
           Review the diff before applying it. From a clean checkout at{" "}
@@ -263,14 +276,14 @@ export function Preview({
               }}
             />
           </Suspense>
-        ) : (
+        ) : !inbox ? (
           <p>
             {!community
               ? "Nothing is published automatically."
               : "This patch is too large to post."}{" "}
             Share the link or patch directly with a maintainer.
           </p>
-        ))}
+        ) : null)}
     </article>
   );
 }
@@ -303,12 +316,14 @@ export function EditableFile({
   base,
   before,
   community,
+  previous,
 }: {
   base: Base;
   before: string;
   community?: string;
+  previous?: Submission;
 }) {
-  const key = "gitcommons.draft:" + JSON.stringify(base);
+  const key = "gitcommons.draft:" + JSON.stringify(base) + (previous ? ":" + previous.id : "");
   const [draft, setDraft] = useState(() => saved(key));
   const [editing, setEditing] = useState(false);
   const [preview, setPreview] = useState<Proposal>();
@@ -318,9 +333,17 @@ export function EditableFile({
   // Discarding a draft invalidates any preview still being generated from it.
   const request = useRef(0);
   const original = before.replaceAll("\r\n", "\n");
+  const prior = previous?.edit;
+  const proposed =
+    prior && prior.oid === base.oid
+      ? (before.slice(0, prior.start) + prior.insert + before.slice(prior.end)).replaceAll(
+          "\r\n",
+          "\n",
+        )
+      : original;
   const { title, body } = draft ?? {
-    title: ("Update " + base.path.split("/").at(-1)).slice(0, 100),
-    body: original,
+    title: prior?.title ?? ("Update " + base.path.split("/").at(-1)).slice(0, 100),
+    body: proposed,
   };
   function update(value?: Draft) {
     setDraft(value);
@@ -358,12 +381,14 @@ export function EditableFile({
         <div className="edit-start">
           <button className="primary" onClick={() => setEditing(true)}>
             <PencilLine size={15} />
-            {draft ? "Resume edit" : "Edit file"}
+            {draft ? "Resume edit" : previous ? "Revise patch" : "Edit file"}
           </button>
         </div>
-        <pre className="blob-source" tabIndex={0} aria-label="File content">
-          <code>{before}</code>
-        </pre>
+        {!previous && (
+          <pre className="blob-source" tabIndex={0} aria-label="File content">
+            <code>{before}</code>
+          </pre>
+        )}
       </>
     );
   if (preview)
@@ -374,7 +399,16 @@ export function EditableFile({
             ← Back to edit
           </button>
         </div>
-        <Preview proposal={preview} author community={community} />
+        <Preview
+          proposal={preview}
+          author
+          community={community}
+          previous={previous}
+          submitted={() => {
+            // A different tab may have continued editing since this preview.
+            if (JSON.stringify(saved(key)) === JSON.stringify(draft)) update();
+          }}
+        />
       </>
     );
   return (
@@ -410,7 +444,12 @@ export function EditableFile({
       <div className="actions">
         <button
           className="primary"
-          disabled={busy || body === original || !title.trim()}
+          disabled={
+            busy ||
+            body === original ||
+            !title.trim() ||
+            (prior && body === proposed && title.trim() === prior.title)
+          }
           onClick={propose}
         >
           Preview changes
