@@ -260,6 +260,7 @@ Radicle has a code layer and no social layer. Bitsocial has a social layer and n
 | **Issues** | GitHub Issues | Radicle COBs, or Bitsocial threads attached to the repo's community |
 | **Pull requests** | GitHub PRs | Radicle patches (COBs) for merge mechanics; Bitsocial threads for review and discussion |
 | **Stars, follows, feed, notifications** | GitHub social graph | Bitsocial's native social graph (flagship-app primitives, Phase 2) |
+| **Achievements** | GitHub decides the rules and who gets credit | Calculated by each app from signed roles and contributions (see [Achievements and credit](#achievements-and-credit)) |
 | **Explore, Trending, Topics** | GitHub Explore | Competing Bitsocial discovery and indexing services (Phase 4). The `github-explore-bitsocial-topic` data is a head start |
 | **CI/CD (Actions)** | GitHub Actions: mandatory, theirs only | **Competing CI runner services over public RPC**: use any provider (see [Decentralized CI](#decentralized-ci)) |
 | **Packages and releases** | GitHub Packages | Content-addressed artifacts seeded p2p, plus competing media hosts (Phase 4) |
@@ -303,6 +304,22 @@ Bitsocial already solves both.
 
 - **Identity.** One keypair is your profile node and your Radicle-style code identity. Bitsocial already treats identity as keypair-controlled and portable. Radicle already maps Node ID = Peer ID = Public Key and supports DID compatibility, so unification is plausible.
 - **Spam on public repos.** Issue and PR spam is a real GitHub pain, and Bitsocial's per-community challenge model maps directly onto it. A repo can require a challenge (captcha, rate limit, token gate, allowlist, payment, custom code) before an outside identity can open an issue or submit a patch. Challenges are local and operator-defined, with no platform-level super-admin.
+
+### Achievements and credit
+
+GitHub's Starstruck badge rewards the stars on "a repository you created". For a repo owned by an organization, it [appears to go to whoever created the repo](https://github.com/miniex/who-gets-the-starstruck), and that can't be changed later. If someone creates a repo with only a license file and another person builds and maintains the project for years, the first person gets the credit, even after leaving. GitHub alone sets the rule and holds the records, so the maintainer has nowhere else to go.
+
+Moving the same rule to a p2p network would repeat the mistake. GitCommons should do this instead:
+
+- **Creating a repo earns nothing.** It is a historical fact, like the first commit.
+- **Credit follows signed roles.** The project's delegates sign who maintains it and from when, and that person accepts with their own key. When someone leaves, the role gets an end date, and they keep the credit for the time they worked.
+- **Several people can earn the same milestone.** Every maintainer active when a project reaches it is credited, with their role and contributions shown.
+- **Achievements are calculated, not granted.** Each one links to the signed records behind it, so anyone can check it. Apps can use different rules on the same records.
+- **No single key owns a project.** Delegates and a signature threshold let a project replace someone who leaves or loses their key.
+
+Badges can wait, but signed roles should come early. They are hard to add later, and they also decide who can merge and release.
+
+Two problems remain. Stars are cheap to fake when anyone can create keys, so raw star counts can't drive achievements, and each app has to weigh them. And when maintainers disagree about credit, no neutral authority settles it: apps can show the competing signed claims, or the project can fork.
 
 ### GitHub mirroring as the onboarding path
 
