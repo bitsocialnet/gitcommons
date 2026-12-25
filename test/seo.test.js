@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import { SHARE_IMAGE, SITE_URL, llmsTxt, robotsTxt, sitemapXml } from "../scripts/seo.js";
 
 const html = readFileSync("index.html", "utf8");
@@ -58,6 +59,28 @@ test("static home copy matches the rendered landing page", () => {
   for (const text of texts) assert.ok(squash(sources).includes(text), "not on the landing page: " + text);
   const hero = squash(prerender.match(/<div class="intro">\s*<h1>[\s\S]*?<\/h1>\s*<p>([\s\S]*?)<\/p>/)[1]);
   assert.ok(sources.includes(hero), "hero paragraph differs from src/home.tsx");
+});
+
+test("static home copy stays hidden while the app starts, then shows if it has not", () => {
+  assert.match(html, /\[data-starting\] \[data-prerender\] \{ visibility: hidden; \}/);
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  for (const [hash, route] of [["", false], ["#/new", true]]) {
+    const dataset = {};
+    const timers = [];
+    runInNewContext(script, {
+      document: { documentElement: { dataset } },
+      localStorage: { getItem: () => null },
+      location: { hash },
+      matchMedia: () => ({ matches: false }),
+      performance: { now: () => 300 },
+      setTimeout: (run, delay) => timers.push({ run, delay }),
+    });
+    assert.ok("starting" in dataset);
+    assert.equal("route" in dataset, route);
+    assert.deepEqual(timers.map(({ delay }) => delay), [1700]);
+    timers[0].run();
+    assert.ok(!("starting" in dataset));
+  }
 });
 
 test("crawler files point at the canonical site", () => {
