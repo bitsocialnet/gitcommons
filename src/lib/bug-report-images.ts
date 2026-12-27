@@ -1,7 +1,10 @@
 // Unregistered hosts can attach a public Forge Images link instead.
 const hostname = typeof location === "undefined" ? "" : location.hostname;
-const registered = hostname === "localhost" || hostname === "gitcommons.org" || hostname.endsWith(".gitcommons.org");
-export const sitekey = import.meta.env.VITE_FORGE_IMAGES_TURNSTILE_SITEKEY?.trim() || (registered ? "0x4AAAAAAHEQ4EtYB5lbvlch" : "");
+const registered =
+  hostname === "localhost" || hostname === "gitcommons.org" || hostname.endsWith(".gitcommons.org");
+export const sitekey =
+  import.meta.env.VITE_FORGE_IMAGES_TURNSTILE_SITEKEY?.trim() ||
+  (registered ? "0x4AAAAAAHEQ4EtYB5lbvlch" : "");
 export const screenshotTypes = ["image/png", "image/jpeg", "image/webp"];
 export const validScreenshots = (files: File[]) =>
   files.length <= 4 &&
@@ -104,7 +107,12 @@ async function imageBody(file: File) {
   }
 }
 const uploaded = new WeakMap<File, string>();
-export async function uploadScreenshots(files: File[], slot: HTMLElement, signal: AbortSignal) {
+export async function uploadScreenshots(
+  files: File[],
+  slot: HTMLElement,
+  signal: AbortSignal,
+  startUpload: () => void,
+) {
   if (!validScreenshots(files)) throw new Error("image size");
   const urls: string[] = [];
   // Forge issues one token per file. Only one interactive check may occupy the slot.
@@ -115,6 +123,7 @@ export async function uploadScreenshots(files: File[], slot: HTMLElement, signal
       urls.push(cached);
       continue;
     }
+    startUpload();
     const blob = await imageBody(file);
     signal.throwIfAborted();
     const body = new FormData();
