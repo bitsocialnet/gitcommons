@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { Settings, Theme } from "./settings.tsx";
+import { openBugReport } from "./components/bug-report-button.ts";
 import { Home } from "./home.tsx";
 import { AccountButton, SignInHost } from "./accounts/sign-in.tsx";
 import { Profile, PROFILE_ROUTE } from "./accounts/profile.tsx";
@@ -721,8 +722,11 @@ function App() {
           <a href="#/">Open GitCommons</a>
         </main>
       )}
-      <footer>
+      <footer className="site-footer">
         <span>GitCommons</span>
+        <button type="button" aria-haspopup="dialog" onClick={openBugReport}>
+          Report a bug
+        </button>
         <a href="https://github.com/bitsocialnet/gitcommons">
           Project source <ExternalLink size={12} />
         </a>
