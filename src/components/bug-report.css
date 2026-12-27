@@ -1,0 +1,93 @@
+/* Use GitCommons' native dialog frame and the sign-in form's field and action styles. */
+dialog.bug-report {
+  width: 460px;
+  padding: clamp(16px, 4vw, 24px);
+}
+
+.bug-report > header {
+  margin-bottom: 20px;
+}
+
+.bug-report h2 {
+  font-size: 1.32rem;
+  letter-spacing: -0.04em;
+}
+
+.bug-report .bug-close {
+  padding: 6px;
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.bug-report form {
+  margin: 0;
+}
+
+.bug-report textarea,
+.bug-report input:not([type="file"]) {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.bug-report textarea:focus-visible {
+  outline: 3px solid #30805b;
+  outline-offset: 3px;
+}
+
+.bug-report p,
+.bug-report .bug-attach,
+.bug-report footer,
+.bug-report dt {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.bug-report .bug-attach button,
+.bug-report .bug-actions button {
+  padding: 8px 13px;
+  font-weight: 560;
+  font-size: 0.9rem;
+  border-radius: 7px;
+}
+
+.bug-report .bug-attach button {
+  border: 1px solid var(--line);
+}
+
+.bug-report button:enabled:hover {
+  background: var(--wash);
+}
+
+.bug-report summary {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--green);
+}
+
+.bug-report [role="alert"] {
+  border-left: 3px solid #e29447;
+  padding: 8px 12px;
+  background: var(--wash);
+}
+
+.bug-report button[type="submit"] {
+  border-radius: 7px;
+  background: var(--action);
+  color: white;
+  padding: 8px 13px;
+  font-weight: 560;
+  font-size: 0.9rem;
+}
+
+.bug-report button[type="submit"]:enabled:hover {
+  background: #105736;
+}
+
+.bug-report button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
