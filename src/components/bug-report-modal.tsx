@@ -231,7 +231,7 @@ type Attempt = {
 };
 async function submit({ draft, details, slot, controller }: Attempt, show: (state: State) => void) {
   const { signal } = controller;
-  if (draft.unconfirmed) saved = { ...draft, unconfirmed: false };
+  saved = { ...draft, unconfirmed: false };
   let failure: "bug_connection" | "upload_failed" | "bug_unconfirmed" = "bug_connection";
   show({ kind: "sending" });
   // Give each network phase its own deadline. Reading consent and
