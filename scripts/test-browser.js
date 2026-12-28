@@ -44,6 +44,9 @@ async function client(base = url) {
   });
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (message) => {
+    if (/content security policy/i.test(message.text())) errors.push(message.text());
+  });
   page.setDefaultTimeout(15000);
   await context.route("**/*", (route) => {
     const target = route.request().url();
@@ -290,7 +293,13 @@ async function publicProjects() {
   source.on("response", (response) => {
     if (response.url().endsWith("branch.bundle")) transfers.push(response.status());
   });
+  // Explore asks the public Radicle seeds for their list. Nothing else may leave the site.
   await source.getByRole("link", { name: "Explore projects" }).click();
+  while (errors.length < 2) await source.waitForEvent("requestfailed");
+  assert.deepEqual(errors.splice(0), [
+    "https://seed.radicle.at/api/v1/repos?show=pinned",
+    "https://oak.radicle.garden/api/v1/repos?show=pinned",
+  ]);
   await source.locator(".rad-repos a").filter({ hasText: repo }).click();
   await source.waitForSelector(".file-list");
   await source.locator(".rad-readme article").waitFor();

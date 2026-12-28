@@ -7,6 +7,10 @@
     { "source": "/:path*", "has": [{ "type": "host", "value": "www.gitcommons.org" }], "destination": "https://gitcommons.org/:path*", "permanent": true }
   ],
   "headers": [
+    { "source": "/(.*)", "headers": [
+      { "key": "Content-Security-Policy", "value": "frame-ancestors 'none'" },
+      { "key": "X-Content-Type-Options", "value": "nosniff" }
+    ] },
     { "source": "/mirrors/:owner/:repo/blobs/(.*)", "headers": [
       { "key": "Content-Type", "value": "application/octet-stream" },
       { "key": "Content-Disposition", "value": "attachment" },

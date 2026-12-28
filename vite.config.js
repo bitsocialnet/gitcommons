@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 import { nodePolyfills } from "vite-plugin-node-polyfills";
@@ -6,6 +7,37 @@ import { maintainerKeys } from "./scripts/pilots.js";
 
 /** Lazy screens that need the Bitsocial network. */
 const ONLINE = /\/src\/(?:peers|composer|stats|accounts\/(?:sign-in|profile)|components\/bug-report-modal)\.tsx$/;
+
+/**
+ * Signing keys live under the app's address, so only its own files may run there. The policy is part of
+ * the page and therefore covers the downloaded app and every other copy, whatever server it is on.
+ * Seeds, hosts and account services are the reader's choice, which is why any secure address can be
+ * contacted. Turnstile is the one outside script: account services and bug reports use it.
+ */
+const contentPolicy = (html) => {
+  const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
+    ([, code]) => "'sha256-" + createHash("sha256").update(code).digest("base64") + "'",
+  );
+  const local = ["localhost", "127.0.0.1"].flatMap((host) => [
+    "http://" + host + ":*",
+    "ws://" + host + ":*",
+  ]);
+  return Object.entries({
+    "default-src": ["'self'"],
+    "script-src": ["'self'", "'wasm-unsafe-eval'", ...inline, "https://challenges.cloudflare.com"],
+    "worker-src": ["'self'", "blob:"],
+    "style-src": ["'self'", "'unsafe-inline'"],
+    "img-src": ["'self'", "data:", "blob:", "https:"],
+    "font-src": ["'self'", "data:"],
+    "connect-src": ["'self'", "data:", "blob:", "https:", "wss:", ...local],
+    "frame-src": ["https:"],
+    "object-src": ["'none'"],
+    "base-uri": ["'none'"],
+    "form-action": ["'self'"],
+  })
+    .map(([name, sources]) => name + " " + sources.join(" "))
+    .join("; ");
+};
 
 export default defineConfig(({ command, isPreview }) => ({
   publicDir: command === "serve" && !isPreview ? ".peer-app" : false,
@@ -58,6 +90,22 @@ export default defineConfig(({ command, isPreview }) => ({
           fileName: "site-assets.json",
           source: JSON.stringify({ assets, online: [...online].sort() }),
         });
+      },
+    },
+    {
+      name: "gitcommons-content-policy",
+      apply: "build",
+      transformIndexHtml: {
+        order: "post",
+        handler: (html) =>
+          html.replace(
+            /<meta charset="[^"]*"\s*\/?>/i,
+            (charset) =>
+              charset +
+              '\n    <meta http-equiv="Content-Security-Policy" content="' +
+              contentPolicy(html) +
+              '">',
+          ),
       },
     },
     {
