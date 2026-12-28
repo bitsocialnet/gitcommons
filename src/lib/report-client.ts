@@ -30,10 +30,19 @@ export function pageKind(hash = location.hash): string {
   return "Repository";
 }
 
-export async function connectReporter(signal: AbortSignal) {
+export async function connectReporter(signal: AbortSignal, patience = 15000) {
+  const ready = (): ForgePkc | undefined => {
+    const { activeAccountId, accounts } = accountsStore.getState();
+    return activeAccountId ? accounts[activeAccountId]?.pkc : undefined;
+  };
   signal.throwIfAborted();
-  const { activeAccountId, accounts } = accountsStore.getState();
-  const pkc: ForgePkc | undefined = activeAccountId ? accounts[activeAccountId]?.pkc : undefined;
+  let pkc = ready();
+  // Opening the report form may be what loads the client. Give it time to start.
+  for (let waited = 0; !pkc && waited < patience; waited += 250) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    signal.throwIfAborted();
+    pkc = ready();
+  }
   if (!pkc) throw new Error("Bitsocial is not ready");
   // The app owns the transport. Only the disposable signer belongs to the report.
   return { pkc, release: () => {} };

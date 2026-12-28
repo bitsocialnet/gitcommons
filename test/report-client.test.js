@@ -30,7 +30,7 @@ test("report diagnostics omit repository names, file paths, patches and invitati
 test("sharing the active account transport leaves it running after a report", async (t) => {
   const { state } = await import(mock);
   const signal = new AbortController().signal;
-  await assert.rejects(connectReporter(signal), /not ready/);
+  await assert.rejects(connectReporter(signal, 0), /not ready/);
   const transport = { destroy: t.mock.fn() };
   state.activeAccountId = "guest";
   state.accounts.guest = { pkc: transport };

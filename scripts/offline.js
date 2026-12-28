@@ -79,14 +79,16 @@ export async function offline(directory, dev = false) {
     }
   }
   if (dev) return;
+  const { assets, online } = JSON.parse(readFileSync(path("site-assets.json")));
   const shell = [
     "index.html",
     "icon.svg",
     "icon.png",
     "manifest.webmanifest",
-    ...JSON.parse(readFileSync(path("site-assets.json"))),
+    ...assets,
   ];
-  const precache = [...shell, ...projects.filter((file) => file.endsWith("/project.json"))];
+  const later = new Set(online);
+  const precache = [...shell.filter((file) => !later.has(file)), ...projects.filter((file) => file.endsWith("/project.json"))];
   const files = [...shell, ...portableProjects];
   for (const root of ["mirror", "mirrors"]) {
     if (!existsSync(path(root))) continue;
@@ -126,9 +128,10 @@ export async function offline(directory, dev = false) {
   const worker = readFileSync("scripts/service-worker.js", "utf8");
   const hash = createHash("sha256").update(worker);
   for (const file of precache.sort()) hash.update(file).update(readFileSync(path(file)));
+  hash.update(JSON.stringify(online));
   const version = hash.digest("hex").slice(0, 20);
   const script = (version, urls) =>
-    'const VERSION="' + version + '", PRECACHE=' + JSON.stringify(urls) + ";\n" + worker;
+    'const VERSION="' + version + '", PRECACHE=' + JSON.stringify(urls) + ", LATER=" + JSON.stringify(online) + ";\n" + worker;
   writeFileSync(path("sw.js"), script(version, precache));
   const zip = new ZipFile();
   zip.on("error", (e) => zip.outputStream.destroy(e));

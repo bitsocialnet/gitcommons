@@ -26,8 +26,7 @@ import {
 import { Settings, Theme } from "./settings.tsx";
 import { openBugReport } from "./components/bug-report-button.ts";
 import { Home, descriptions } from "./home.tsx";
-import { AccountButton, SignInHost } from "./accounts/sign-in.tsx";
-import { Profile, PROFILE_ROUTE } from "./accounts/profile.tsx";
+import { AccountButton, PROFILE_ROUTE, SignInHost } from "./accounts/entry.tsx";
 import { parseRadRoute, radHref } from "./radicle/route.ts";
 import { DEFAULT_SEED, parseRadicleInput } from "./radicle/api.ts";
 import darkBrand from "../design/logo/gitcommons-logo-on-dark.svg";
@@ -67,6 +66,7 @@ import { InboxLink, Activity } from "./inbox/activity.tsx";
 import "./style.css";
 import "./inbox/inbox.css";
 
+const Profile = React.lazy(() => import("./accounts/profile.tsx").then((m) => ({ default: m.Profile })));
 const PeerPage = React.lazy(() => import("./git/peer-page.tsx"));
 const RadicleExplore = React.lazy(() => import("./radicle/page.tsx").then((m) => ({ default: m.RadicleExplore })));
 const RadicleRepo = React.lazy(() => import("./radicle/page.tsx").then((m) => ({ default: m.RadicleRepo })));
@@ -789,7 +789,9 @@ function App() {
         <Activity />
       ) : profile ? (
         <ReaderBoundary key={hash}>
-          <Profile address={profile} />
+          <React.Suspense fallback={<p className="notice">Opening profile…</p>}>
+            <Profile address={profile} />
+          </React.Suspense>
         </ReaderBoundary>
       ) : rad ? (
         <ReaderBoundary key={rad.kind === "repo" ? rad.seed + rad.rid : hash}>
