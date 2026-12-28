@@ -6,8 +6,17 @@
  * browser can read and clone from Radicle but cannot publish to it without a Radicle node.
  */
 export const DEFAULT_SEED = "seed.radicle.garden";
-/** Public seeds checked on 2026-12-18. The garden seeds carry the most repositories. */
-export const SEEDS = ["seed.radicle.garden", "oak.radicle.garden", "iris.radicle.network", "rosa.radicle.network"];
+/**
+ * Public seeds checked on 2026-12-28. The .garden and .network hosts all redirect to oak, so they
+ * fail together. seed.radicle.at answers from its own server and stays second as the real fallback.
+ */
+export const SEEDS = [
+  "seed.radicle.garden",
+  "seed.radicle.at",
+  "oak.radicle.garden",
+  "iris.radicle.network",
+  "rosa.radicle.network",
+];
 
 const RID = /^rad:z[1-9A-HJ-NP-Za-km-z]{20,60}$/;
 const SHA = /^[0-9a-f]{40}$/;
