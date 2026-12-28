@@ -20,6 +20,8 @@ import { checkAdvance, checkedBundle, deltaPlan, describe, readSeed, seedFile } 
 import { invitePath, parseInvite } from "../src/git/transfer.ts";
 import { branchTarget } from "../src/inbox/messages.ts";
 import { change } from "../src/patch.ts";
+import { mirrorHref, parseRoute } from "../src/project.ts";
+import { findRef, listRefs } from "../src/refs.ts";
 import { selectHistory } from "../src/snapshot.ts";
 
 function setup(t) {
@@ -325,4 +327,64 @@ test("bundles list a limited number of valid names that lead to commits", async 
     both.slice(header.offset),
   ]);
   await assert.rejects(checkedBundle(hidden), /objects outside its branches and tags/);
+});
+
+test("files signed by a released version still open and continue in the same format", async () => {
+  const fixture = JSON.parse(
+    readFileSync(new URL("./fixtures/single-branch.json", import.meta.url), "utf8"),
+  );
+  const blob = (text) => new Blob([Buffer.from(text, "base64")]);
+  const seed = await readSeed(blob(fixture.seed));
+  const { graph } = await checkedBundle(seed.bundle, seed.origin);
+  assert.equal(new TextDecoder().decode(new Uint8Array(await seedFile(seed).arrayBuffer())),
+    new TextDecoder().decode(Buffer.from(fixture.seed, "base64")));
+  assert.deepEqual(parseInvite(fixture.invite), { ...seed.origin, offer: undefined });
+  assert.equal(invitePath(seed.origin), fixture.invite);
+  const backup = await openBackup(blob(fixture.backup), fixture.password);
+  assert.deepEqual(backup.origin, seed.origin);
+
+  const project = { defaultBranch: graph.branch, head: graph.latest };
+  const edit = change(
+    { repo: seed.origin.repo, sha: graph.head, path: "README.md", oid: graph.index.keys().next().value },
+    "# Orchard\n\nSaved by an older GitCommons.\n",
+    "# Orchard\n\nEdited since.\n",
+    "Edit",
+  );
+  const bundle = await commitEdit({ ...graph, bundle: seed.bundle, project }, edit, "Orla");
+  const checked = await checkedBundle(bundle);
+  const data = await describe(seed.origin.repo, checked, seed.origin);
+  const { origin } = await signBranch(data, seed.origin, backup.owner.privateKey);
+  assert.equal(origin.publicKey, seed.origin.publicKey);
+  assert.deepEqual([JSON.parse(descriptor(origin))[0], origin.seq], ["gitcommons/branch/2", 2]);
+  checkAdvance(seed.origin, origin, checked.graph);
+});
+
+test("addresses name a branch or tag, whatever characters it contains", () => {
+  const repo = "bitsocialnet/gitcommons";
+  for (const rev of ["branch:p2p/next", "tag:v1.0", "tag:rel#1 🌲", "branch:100%/x", "tag:HEAD"])
+    for (const tab of ["files", "history"])
+      for (const path of ["", "docs/a b#1.md"])
+        assert.deepEqual(parseRoute(mirrorHref(repo, tab, rev, path)), { repo, tab, rev, path });
+  assert.equal(
+    mirrorHref(repo, "files", "branch:p2p/next", "README.md"),
+    "#/bitsocialnet/gitcommons/files/branch:p2p%2Fnext/README.md",
+  );
+  for (const rev of ["main", "tag:", "remote:x", "%E0%A4%A"])
+    assert.equal(parseRoute("#/" + repo + "/files/" + rev), null, rev);
+});
+
+test("the switcher lists the default branch first and the newest version first", () => {
+  const id = "a".repeat(40);
+  const names = ["heads/alpha", "heads/main", "tags/v1.10", "tags/v1.9", "tags/v1.9.1", "tags/main"];
+  const refs = names.map((name) => ({ name: "refs/" + name, id, commit: id }));
+  const project = { refs, defaultBranch: "main", head: { sha: id } };
+  const { branches, tags } = listRefs(project);
+  assert.deepEqual(branches.map((ref) => ref.rev), ["branch:main", "branch:alpha"]);
+  assert.deepEqual(tags.map((ref) => ref.label), ["v1.10", "v1.9.1", "v1.9", "main"]);
+  assert.equal(findRef(project, "tag:main").tag, true);
+  assert.equal(findRef(project, "tag:v2"), undefined);
+  // Older copies and public snapshots have one branch.
+  const older = { ...project, refs: undefined };
+  assert.deepEqual(listRefs(older).branches.map((ref) => ref.rev), ["branch:main"]);
+  assert.equal(findRef(older, "tag:v1.9"), undefined);
 });

@@ -16,7 +16,7 @@ import { recordsStart } from "./sync.ts";
 import type { Replica } from "./library.ts";
 import { createPatch, editable, type Edit } from "../patch.ts";
 import type { Submission } from "../inbox/messages.ts";
-import type { Mirror } from "../types.ts";
+import { savedRefs } from "../refs.ts";
 
 const encode = (s: string) => new TextEncoder().encode(s);
 function header(code: number, size: number) {
@@ -30,9 +30,6 @@ function header(code: number, size: number) {
   }
   return new Uint8Array(bytes);
 }
-/** Every branch and tag of a saved copy. */
-export const savedRefs = ({ refs, defaultBranch, head }: Pick<Mirror, "refs" | "defaultBranch" | "head">) =>
-  refs ?? [{ name: HEADS + defaultBranch, id: head.sha, commit: head.sha }];
 function builder(copy?: Pick<Replica, "index" | "bundle" | "project">) {
   const added = new Map<string, BlobPart[]>();
   function add(type: Kind, body: Uint8Array) {

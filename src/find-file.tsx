@@ -12,11 +12,13 @@ export const typing = (target: EventTarget | null) =>
 function Results({
   repo,
   sha,
+  at,
   query,
   close,
 }: {
   repo: string;
   sha: string;
+  at: string;
   query: string;
   close: () => void;
 }) {
@@ -27,7 +29,7 @@ function Results({
     <ul className="file-list find-results">
       {found.map((path) => (
         <li key={path}>
-          <a href={mirrorHref(repo, "files", sha, path)} onClick={close}>
+          <a href={mirrorHref(repo, "files", at, path)} onClick={close}>
             <FileText size={16} aria-hidden />
             <span>{path}</span>
           </a>
@@ -42,7 +44,7 @@ function Results({
 }
 
 /** Jump to any file of a revision by name. Press T, as on GitHub. */
-export function FindFile({ repo, sha }: { repo: string; sha: string }) {
+export function FindFile({ repo, sha, at = sha }: { repo: string; sha: string; at?: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -116,7 +118,7 @@ export function FindFile({ repo, sha }: { repo: string; sha: string }) {
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
-        {open && <Results repo={repo} sha={sha} query={query} close={close} />}
+        {open && <Results repo={repo} sha={sha} at={at} query={query} close={close} />}
       </dialog>
     </>
   );

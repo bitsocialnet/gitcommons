@@ -277,7 +277,7 @@ function PublishToHost({ repo, host }: { repo: string; host?: string }) {
   return (
     <>
       <p>
-        {hostName(host)} can serve this signed branch when every browser is closed. Anyone will be
+        {hostName(host)} can serve this signed repository when every browser is closed. Anyone will be
         able to read the repository and its peer invite. Publish again after new commits.
       </p>
       <div className="actions">

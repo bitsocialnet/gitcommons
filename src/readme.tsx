@@ -13,6 +13,7 @@ function readmeContent(
   mirror?: Mirror,
   file?: string,
   sha = mirror?.head.sha,
+  at = sha,
 ) {
   const fragment = DOMPurify.sanitize(html, {
     RETURN_DOM_FRAGMENT: true,
@@ -94,7 +95,7 @@ function readmeContent(
           // The router owns the document hash. Let the renderer scroll to the heading.
           el.setAttribute("href", ref);
         } else {
-          el.setAttribute(attr, mirrorHref(repo, "files", sha, local));
+          el.setAttribute(attr, mirrorHref(repo, "files", at, local));
         }
         continue;
       }
@@ -143,13 +144,17 @@ export function followHeadingLink(event: React.MouseEvent<HTMLElement>) {
     ?.scrollIntoView();
 }
 
-/** Sanitized Markdown from the repository. Links and images resolve from `path` at the mirror's head. */
+/**
+ * Sanitized Markdown from the repository. Links and images resolve from `path` at commit `sha`.
+ * Links to other files keep the branch or tag in `at`.
+ */
 export function Markdown({
   repo,
   mirror,
   branch,
   path,
   sha = mirror?.head.sha,
+  at = sha,
   markdown,
   html: rendered,
 }: ReadmeData & {
@@ -158,6 +163,7 @@ export function Markdown({
   branch?: string | null;
   path?: string;
   sha?: string;
+  at?: string;
 }) {
   const html = useMemo(
     () =>
@@ -168,8 +174,9 @@ export function Markdown({
         mirror,
         path,
         sha,
+        at,
       ),
-    [rendered, markdown, repo, branch, mirror, path, sha],
+    [rendered, markdown, repo, branch, mirror, path, sha, at],
   );
   const article = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -240,14 +247,18 @@ export default function Readme({
   repo,
   branch,
   mirror,
+  sha = mirror?.head.sha,
+  at,
 }: {
   repo: string;
   branch?: string;
   mirror?: Mirror;
+  sha?: string;
+  at?: string;
 }) {
   const result = useResource(
     mirror ? loadMirrorReadme : loadReadme,
-    mirror ? JSON.stringify([repo, mirror.head.sha]) : repo,
+    mirror ? JSON.stringify([repo, sha]) : repo,
   );
   if (result.loading || result.error) return <Notice resource={result} loading="Loading README…" />;
   return result.data ? (
@@ -259,6 +270,8 @@ export default function Readme({
         {...result.data}
         repo={repo}
         mirror={mirror}
+        sha={sha}
+        at={at}
         branch={result.data.cachedAt ? null : branch}
       />
     </>

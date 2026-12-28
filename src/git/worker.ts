@@ -2,7 +2,8 @@ import { save, saveSnapshot, state, storeVerified, type Origin } from "./library
 import { check, mergeRefs, readObject } from "./pack.ts";
 import { signBranch, compatible, verify, checkOwner, type Owner } from "./identity.ts";
 import { checkedBundle, checkAdvance, checkNames, describe, preservesRecords } from "./sync.ts";
-import { commitEdit, repackUpdate, savedRefs } from "./create.ts";
+import { commitEdit, repackUpdate } from "./create.ts";
+import { savedRefs } from "../refs.ts";
 import type { Acceptance } from "./import.ts";
 import { branchTarget, publicTarget, canReview, decide, readMessage } from "../inbox/messages.ts";
 import type { Mirror } from "../types.ts";

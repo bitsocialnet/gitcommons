@@ -2,11 +2,12 @@
 // No publisher page is open while they do. Runs as part of test-browser.js.
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { delimiter, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
-import { cloneUrl, hostRoute, readBranch } from "../src/git/host.ts";
+import { cloneUrl, hostRoute, publish, readBranch } from "../src/git/host.ts";
+import { readSeed } from "../src/git/sync.ts";
 import { invitePath } from "../src/git/transfer.ts";
 
 const run = promisify(execFile);
@@ -120,6 +121,144 @@ export async function hostTests({ browser, client, click, url, dir, local, proce
   assert.deepEqual(requests.filter((address) => address.startsWith(host)), []);
   await reader.context().close();
   console.log("Passed command-line pushes opened from the host in a fresh browser");
+
+  // A branch and a tag, read in a new profile that never saw the older format.
+  const remote = "gitcommons::" + cloneUrl(target);
+  await git("tag", "-a", "v1.0", "-m", "First release", first);
+  await git("switch", "-qc", "topic/next");
+  await mkdir(join(work, "docs"));
+  await writeFile(join(work, "docs/next.md"), "# Next\n\nOnly on the branch. See [the guide](../README.md).\n");
+  await writeFile(join(work, "README.md"), "# Grove\n\nThe next version.\n");
+  await git("add", ".");
+  await git("commit", "-qm", "Start the next version");
+  const next = await git("rev-parse", "HEAD");
+  await git("switch", "-q", "main");
+  await git("push", "-q", remote, "topic/next", "v1.0");
+  const switching = await visitor(hostRoute(target));
+  await fetchFrom(switching, target, second);
+  const picker = switching.getByLabel("Branch or tag", { exact: true });
+  const at = (text) => switching.locator("article").filter({ hasText: text }).waitFor();
+  const path = () => new URL(switching.url()).hash;
+  const shot = async (name) => {
+    const shots = process.env.GITCOMMONS_HOST_SCREENSHOTS;
+    if (!shots) return;
+    for (const [size, width] of [["desktop", 1280], ["phone", 390]])
+      for (const colorScheme of ["light", "dark"]) {
+        await switching.setViewportSize({ width, height: 900 });
+        await switching.emulateMedia({ colorScheme });
+        await switching.waitForTimeout(300);
+        await switching.screenshot({ path: join(shots, ["refs", name, size, colorScheme].join("-") + ".png") });
+        const wide = await switching.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        assert.ok(wide <= 0, name + " is wider than the window at " + width);
+      }
+    await switching.setViewportSize({ width: 1280, height: 720 });
+    await switching.emulateMedia({ colorScheme: null });
+  };
+  assert.deepEqual(await picker.locator("option").allTextContents(), ["main", "topic/next", "v1.0"]);
+  assert.equal(await picker.inputValue(), "branch:main");
+  await switching.getByText("2 branches and 1 tag").waitFor();
+  await at("A second commit.");
+  await shot("main");
+  await picker.selectOption({ label: "topic/next" });
+  await at("The next version.");
+  assert.equal(path(), "#/alice/grove/files/branch:topic%2Fnext");
+  await shot("branch");
+  await click(switching, "docs");
+  await click(switching, "next.md");
+  await at("Only on the branch.");
+  assert.equal(path(), "#/alice/grove/files/branch:topic%2Fnext/docs/next.md");
+  // Patches go to the default branch, so this file is only shown.
+  assert.equal(await button(switching, "Edit file").count(), 0);
+  await shot("file");
+  await switching.getByRole("link", { name: "the guide" }).click();
+  await at("The next version.");
+  // Another tag shows the same file. History and Files stay on it.
+  await picker.selectOption({ label: "v1.0" });
+  await at("Pushed from the command line.");
+  assert.equal(path(), "#/alice/grove/files/tag:v1.0/README.md");
+  await switching.reload();
+  await at("Pushed from the command line.");
+  await click(switching, "History");
+  await switching.waitForSelector(".history-list li");
+  assert.equal(path(), "#/alice/grove/history/tag:v1.0");
+  assert.equal(await switching.locator(".history-list li").count(), 1);
+  await picker.focus();
+  await picker.selectOption({ label: "topic/next" });
+  await switching.locator(".history-list li").nth(2).waitFor();
+  assert.ok(await picker.evaluate((select) => select === document.activeElement));
+  await shot("history");
+  // A commit that only the branch has keeps its own address.
+  await switching.locator(".history-list li").first().getByText("Files", { exact: true }).click();
+  await switching.locator(".revision").getByText("Historical commit").waitFor();
+  assert.equal(path(), "#/alice/grove/files/" + next);
+  assert.equal(await picker.locator("option:checked").textContent(), "Commit " + next.slice(0, 8));
+  await click(switching, "README.md");
+  await at("The next version.");
+  await switching.waitForTimeout(300);
+  assert.equal(await button(switching, "Edit file").count(), 0);
+  await picker.selectOption({ label: "main" });
+  await at("A second commit.");
+  await button(switching, "Edit file").waitFor();
+  // The saved copy is an ordinary bundle with every name.
+  await switching.goto(url + "#/alice/grove");
+  const saving = switching.waitForEvent("download");
+  await click(switching, "Download Git bundle");
+  await (await saving).saveAs(join(home, "grove.bundle"));
+  await git("clone", "-q", join(home, "grove.bundle"), "saved");
+  assert.equal(await git("-C", "saved", "cat-file", "tag", "v1.0"), await git("cat-file", "tag", "v1.0"));
+  assert.equal(await git("-C", "saved", "rev-parse", "origin/topic/next"), next);
+  assert.equal(await git("-C", "saved", "fsck", "--full"), "");
+  // A deleted branch leaves this copy when it updates, and its links say so.
+  await git("push", "-q", remote, ":topic/next");
+  await switching.goto(url + hostRoute(target));
+  await switching.reload();
+  await fetchFrom(switching, target, second);
+  assert.deepEqual(await picker.locator("option").allTextContents(), ["main", "v1.0"]);
+  await switching.goto(url + "#/alice/grove/files/branch:topic%2Fnext/docs/next.md");
+  await switching.getByText(/This copy has no branch topic\/next/).waitFor();
+  await switching.getByRole("link", { name: "Open main" }).click();
+  await at("A second commit.");
+  await switching.context().close();
+  console.log("Passed switching between two branches and a tag in a fresh browser");
+
+  // A repository, invite and backup that a released version made.
+  const older = JSON.parse(await readFile("test/fixtures/single-branch.json", "utf8"));
+  const saved = await readSeed(new Blob([Buffer.from(older.seed, "base64")]));
+  const orchard = { host, publicKey: saved.origin.publicKey, repo: saved.origin.repo };
+  await publish(orchard, saved);
+  const invitee = await visitor(older.invite);
+  await chooseHost(invitee, host);
+  await fetchFrom(invitee, orchard, saved.origin.head);
+  assert.equal(await invitee.getByLabel("Branch or tag", { exact: true }).count(), 0);
+  await invitee.context().close();
+  const owner = await visitor("");
+  await owner.locator(".directory-head").getByText("Restore signing key").click();
+  await owner.getByLabel("Signing backup").setInputFiles({
+    name: "orchard.gckey",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from(older.backup, "base64"),
+  });
+  await owner.getByLabel("Backup passphrase").fill(older.password);
+  await click(owner, "Review backup");
+  await click(owner, "Restore on this device");
+  await owner.getByRole("link", { name: "Open repository", exact: true }).click();
+  await click(owner, "README.md");
+  await click(owner, "Edit file");
+  await owner.getByLabel("File contents").fill("# Orchard\n\nEdited after an update.\n");
+  await click(owner, "Preview changes");
+  await click(owner, "Commit to local branch");
+  await owner.locator("[name=author]").fill("Orla");
+  await click(owner, "Save local commit");
+  await button(owner, "Edit file").waitFor();
+  await owner.goto(url + "#/" + orchard.repo);
+  await chooseHost(owner, host);
+  await click(owner, "Share with peers");
+  await button(owner, "Publish to " + name).click();
+  await owner.getByLabel("Browser link").waitFor();
+  await owner.context().close();
+  const updated = await readBranch(orchard);
+  assert.deepEqual([updated.seq, updated.refs], [2, undefined]);
+  console.log("Passed an existing repository, invite and signing backup with one branch");
 
   // A repository made in a browser outlives that browser's last tab.
   const author = await visitor("#/new");

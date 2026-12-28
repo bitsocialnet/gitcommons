@@ -645,8 +645,33 @@ dialog h3 {
 .code-heading {
   flex-wrap: wrap;
 }
-.code-heading > :first-child {
+.code-heading > :first-child:not(.ref-picker),
+.ref-picker + * {
   margin-right: auto;
+}
+.ref-picker {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+}
+.ref-picker svg {
+  position: absolute;
+  left: 10px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.ref-picker select {
+  max-width: 240px;
+  padding: 6px 10px 6px 32px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
 }
 .code-heading h2 {
   font-size: 1.15rem;

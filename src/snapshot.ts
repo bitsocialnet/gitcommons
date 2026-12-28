@@ -2,7 +2,7 @@ import type { Mirror, FileEntry, FileView, Commit, ReadmeData } from "./types.ts
 import { getReplica, snapshotKey, readPack, type Replica } from "./git/library.ts";
 import { defaultRepo, replicas, savedSnapshots, publicProject } from "./project.ts";
 import { publicBlob, publicJson, readProject } from "./git/public.ts";
-import { parseTree } from "./git/graph.ts";
+import { parseTree, reaches } from "./git/graph.ts";
 import { readObject } from "./git/pack.ts";
 import { pathsAt } from "./paths.ts";
 export const mirrorBase = (repo: string) =>
@@ -155,6 +155,14 @@ export function selectHistory(commits: Commit[], sha: string, path: string, page
 export async function loadHistory(key: string, signal: AbortSignal) {
   const [repo, head, sha, path, page] = JSON.parse(key);
   return selectHistory(await json(repo, "history/" + head, signal), sha, path, page);
+}
+
+/** Whether a commit is in the history of the default branch, where patches go. */
+export async function loadOnBranch(key: string, signal: AbortSignal) {
+  const [repo, head, sha] = JSON.parse(key);
+  if (sha === head || !replicas.get(repo)?.refs) return true;
+  const commits: Commit[] = await json(repo, "history/" + head, signal);
+  return reaches(new Map(commits.map((commit) => [commit.sha, commit])), head, sha);
 }
 
 // Prefer README.md, then the first Markdown README in Git's tree order, whatever its case.

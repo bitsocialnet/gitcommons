@@ -48,6 +48,7 @@ import {
   parseRoute,
   seeditUrl,
 } from "./project.ts";
+import { isNamed, listRefs } from "./refs.ts";
 import { later } from "./later.tsx";
 import { Notice, useResource } from "./resource.tsx";
 import { resume, useSession } from "./git/pins.ts";
@@ -201,6 +202,16 @@ function Onboarding({ repo }: { repo: string }) {
     </div>
   );
 }
+function RefCount({ mirror }: { mirror: Mirror }) {
+  const { branches, tags } = listRefs(mirror);
+  const count = (n: number, one: string, many: string) => n + " " + (n === 1 ? one : many);
+  return (
+    <>
+      {count(branches.length, "branch", "branches")}
+      {tags.length > 0 && " and " + count(tags.length, "tag", "tags")}
+    </>
+  );
+}
 function Clone({ mirror, repo }: { mirror: Mirror; repo: string }) {
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -230,7 +241,13 @@ function Clone({ mirror, repo }: { mirror: Mirror; repo: string }) {
         </p>
       )}
       <p>
-        Full history of <code>{mirror.defaultBranch}</code>. Run in the download folder.
+        Full history of{" "}
+        {mirror.refs && mirror.refs.length > 1 ? (
+          <RefCount mirror={mirror} />
+        ) : (
+          <code>{mirror.defaultBranch}</code>
+        )}
+        . Run in the download folder.
       </p>
       <div className="command">
         <code>{command}</code>
@@ -392,6 +409,8 @@ function ProjectLayout({
   const openPatches = useOpenCount(repo);
   const [owner, name] = repo.split("/");
   const meta = info.data;
+  // Files and History stay on the branch or tag that is open.
+  const at = isNamed(route.rev) ? route.rev : undefined;
   useEffect(() => {
     document.title = displayName(name) + " · " + tabTitles[tab] + " · GitCommons";
   }, [name, tab]);
@@ -507,12 +526,12 @@ function ProjectLayout({
           <nav className="tabs" aria-label="Project">
             {hasProject(repo) && (
               <>
-                <a href={mirrorHref(repo)} aria-current={tab === "files" ? "page" : undefined}>
+                <a href={mirrorHref(repo, "files", at)} aria-current={tab === "files" ? "page" : undefined}>
                   <Files size={17} />
                   Files
                 </a>
                 <a
-                  href={mirrorHref(repo, "history")}
+                  href={mirrorHref(repo, "history", at)}
                   aria-current={tab === "history" ? "page" : undefined}
                 >
                   <History size={17} />

@@ -35,7 +35,10 @@ export const projects = () => [
 export function mirrorHref(repo: string, tab = "files", rev?: string, path = "") {
   const base = "#/" + repo + "/" + tab;
   if (!rev && !path) return base;
-  return [base, rev || "HEAD", ...path.split("/").filter(Boolean).map(encodeURIComponent)].join(
+  // A branch or tag stays one part of the address, whatever slashes it contains.
+  const [, kind, name] = /^(branch:|tag:)([^]+)$/.exec(rev ?? "") ?? [];
+  const at = name ? kind + encodeURIComponent(name) : rev || "HEAD";
+  return [base, at, ...path.split("/").filter(Boolean).map(encodeURIComponent)].join(
     "/",
   );
 }
@@ -99,9 +102,11 @@ export function parseRoute(hash: string): Route | null {
     return { repo, tab, id: parts[0] };
   }
   if (hasProject(repo) && (tab === "files" || tab === "history" || tab === "edit")) {
-    const [rev, ...segments] = tab === "edit" ? ["HEAD", ...parts] : parts;
-    if (rev !== undefined && rev !== "HEAD" && !/^[0-9a-f]{40}$/.test(rev)) return null;
+    const [at, ...segments] = tab === "edit" ? ["HEAD", ...parts] : parts;
     try {
+      const rev = at && decodeURIComponent(at);
+      if (rev !== undefined && !/^(?:HEAD|[0-9a-f]{40}|(?:branch|tag):[^]{1,1024})$/.test(rev))
+        return null;
       const decoded = segments.map(decodeURIComponent);
       if (decoded.some((s) => !s || s === "." || s === ".." || s.includes("/") || s.includes("\0")))
         return null;
