@@ -279,6 +279,27 @@ async function translation() {
     await writer.waitForURL(fix);
     await writer.getByRole("link", { name: "Browse files at 697956cd" }).waitFor();
     console.log("Passed two-way 5chan request, fix and release links");
+
+    // An old README shows the logo and links of its own commit, not today's.
+    const then = "4fb9644841511888f1723019fc978896da3d5fd0";
+    await writer.goto(url + "#/bitsocialnet/5chan/files/" + then + "/README.md");
+    const logo = writer.locator('.readme img[data-file="docs/assets/readme-logo.png"]').first();
+    await logo.evaluate((img) => img.decode());
+    const shown = await logo.evaluate(async (img) =>
+      Array.from(new Uint8Array(await (await fetch(img.src)).arrayBuffer())),
+    );
+    assert.equal(
+      execFileSync("git", ["hash-object", "--stdin"], {
+        input: Buffer.from(shown),
+        encoding: "utf8",
+      }).trim(),
+      "e24056705dd926f3e5a3e3af5c127fb1efe966cf",
+    );
+    const own = await writer
+      .locator(".readme a[href^='#/']")
+      .evaluateAll((links) => links.map((a) => a.getAttribute("href")));
+    assert.ok(own.length && own.every((href) => href.includes(then)));
+    console.log("Passed an old README with the images and links of its own commit");
   } finally {
     await writer.context().close();
     await reviewer.context().close();

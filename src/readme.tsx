@@ -4,7 +4,7 @@ import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { loadReadme, mirrorHref, resolveReadmeRef } from "./project.ts";
 import { Notice, useResource } from "./resource.tsx";
-import { blobUrl, localBlob, loadMirrorReadme } from "./snapshot.ts";
+import { blobUrl, imageAt, localBlob, loadMirrorReadme } from "./snapshot.ts";
 
 function readmeContent(
   html: string,
@@ -12,6 +12,7 @@ function readmeContent(
   branch?: string | null,
   mirror?: Mirror,
   file?: string,
+  sha = mirror?.head.sha,
 ) {
   const fragment = DOMPurify.sanitize(html, {
     RETURN_DOM_FRAGMENT: true,
@@ -74,6 +75,13 @@ function readmeContent(
         const prefix = image ? raw : blob;
         const local = decodeURIComponent(url.href.slice(prefix.length).split(/[?#]/)[0]);
         if (image) {
+          if (sha !== mirror.head.sha) {
+            // Only the newest commit has an index of its images. Look this one up in its own tree.
+            el.removeAttribute(attr);
+            el.setAttribute("data-file", local);
+            if (/\.svg$/i.test(local)) el.setAttribute("data-svg", "true");
+            continue;
+          }
           const oid = mirror.images?.[local];
           if (!/^[0-9a-f]{40}$/.test(oid)) throw new Error();
           if (mirror.replica || mirror.snapshot) {
@@ -86,7 +94,7 @@ function readmeContent(
           // The router owns the document hash. Let the renderer scroll to the heading.
           el.setAttribute("href", ref);
         } else {
-          el.setAttribute(attr, mirrorHref(repo, "files", mirror.head.sha, local));
+          el.setAttribute(attr, mirrorHref(repo, "files", sha, local));
         }
         continue;
       }
@@ -141,9 +149,16 @@ export function Markdown({
   mirror,
   branch,
   path,
+  sha = mirror?.head.sha,
   markdown,
   html: rendered,
-}: ReadmeData & { repo: string; mirror?: Mirror; branch?: string | null; path?: string }) {
+}: ReadmeData & {
+  repo: string;
+  mirror?: Mirror;
+  branch?: string | null;
+  path?: string;
+  sha?: string;
+}) {
   const html = useMemo(
     () =>
       readmeContent(
@@ -152,17 +167,26 @@ export function Markdown({
         branch,
         mirror,
         path,
+        sha,
       ),
-    [rendered, markdown, repo, branch, mirror, path],
+    [rendered, markdown, repo, branch, mirror, path, sha],
   );
   const article = useRef<HTMLElement>(null);
   useEffect(() => {
-    if ((!mirror?.replica && !mirror?.snapshot) || !article.current) return;
+    const images = article.current?.querySelectorAll<HTMLImageElement>(
+      "img[data-oid], img[data-file]",
+    );
+    if (!images?.length) return;
     const controller = new AbortController();
     const urls: string[] = [];
     let active = true;
     const show = (img: HTMLImageElement) => {
-      void localBlob(repo, img.dataset.oid, controller.signal)
+      const { oid, file } = img.dataset;
+      void (
+        file
+          ? imageAt(repo, sha!, file, controller.signal)
+          : localBlob(repo, oid, controller.signal)
+      )
         .then((file) => {
           if (!active) return;
           if (img.dataset.svg) {
@@ -192,15 +216,14 @@ export function Markdown({
       },
       { rootMargin: "800px 0px" },
     );
-    for (const img of article.current.querySelectorAll<HTMLImageElement>("img[data-oid]"))
-      near.observe(img);
+    for (const img of images) near.observe(img);
     return () => {
       active = false;
       near.disconnect();
       controller.abort();
       for (const url of urls) URL.revokeObjectURL(url);
     };
-  }, [repo, html, mirror]);
+  }, [repo, html, mirror, sha]);
   return (
     <article
       ref={article}

@@ -70,8 +70,7 @@ export async function loadMirrorProject(repo: string, signal: AbortSignal): Prom
 }
 
 class PathMissing extends Error {}
-export async function loadFiles(key: string, signal: AbortSignal): Promise<FileView> {
-  const [repo, sha, path] = JSON.parse(key);
+async function entryAt(repo: string, sha: string, path: string, signal: AbortSignal) {
   const { tree } = await json(repo, "commits/" + sha, signal);
   let entry: FileEntry = { type: "tree", oid: tree, name: "", mode: "040000", size: null };
   for (const part of path ? path.split("/") : []) {
@@ -81,6 +80,11 @@ export async function loadFiles(key: string, signal: AbortSignal): Promise<FileV
     if (!child) throw new PathMissing("This path does not exist at this commit.");
     entry = child;
   }
+  return entry;
+}
+export async function loadFiles(key: string, signal: AbortSignal): Promise<FileView> {
+  const [repo, sha, path] = JSON.parse(key);
+  const entry = await entryAt(repo, sha, path, signal);
   if (entry.type === "tree")
     return { type: "tree", entries: await json(repo, "trees/" + entry.oid, signal) };
   const file = { ...entry, type: entry.type };
@@ -102,6 +106,14 @@ export async function loadFiles(key: string, signal: AbortSignal): Promise<FileV
     }
   }
   return file;
+}
+
+/** Reads an image as it was at one commit, without decoding it as text first. */
+export async function imageAt(repo: string, sha: string, path: string, signal: AbortSignal) {
+  const entry = await entryAt(repo, sha, path, signal);
+  if (entry.type !== "blob") throw new PathMissing("This path is not a file at this commit.");
+  const file = await blob(repo, entry.oid, signal);
+  return file instanceof Blob ? file : file.blob();
 }
 
 // Only an absent tree entry counts as an addition or deletion. A failed

@@ -15,6 +15,7 @@ import { bundlePath } from "./git/public.ts";
 import { Notice, useResource } from "./resource.tsx";
 
 import { blobUrl, findReadme, localBlob, mirrorBase, loadFiles, loadHistory } from "./snapshot.ts";
+import { changedFiles } from "./paths.ts";
 import { Code } from "./code.tsx";
 import { FindFile } from "./find-file.tsx";
 import Readme, { Markdown } from "./readme.tsx";
@@ -262,7 +263,13 @@ function Files({
               base={{ repo, sha, path, oid: result.data.oid }}
             >
               {/\.(?:md|markdown)$/i.test(path) && (
-                <Markdown repo={repo} mirror={mirror} path={path} markdown={result.data.text} />
+                <Markdown
+                  repo={repo}
+                  mirror={mirror}
+                  sha={sha}
+                  path={path}
+                  markdown={result.data.text}
+                />
               )}
             </EditableFile>
           ) : typeof result.data.text === "string" ? (
@@ -276,11 +283,7 @@ function Files({
   );
 }
 function ChangedFiles({ repo, commit }: { repo: string; commit: Commit }) {
-  const paths = [...new Set(commit.changes.flat())].sort();
-  const directories = new Set(
-    paths.filter((name) => name.includes("/")).map((name) => name.slice(0, name.lastIndexOf("/"))),
-  );
-  const files = paths.filter((name) => !directories.has(name));
+  const files = changedFiles(commit);
   if (!files.length) return null;
   return (
     <details className="changed-files" open={files.length <= 12}>
