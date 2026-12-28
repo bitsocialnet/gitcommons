@@ -1,6 +1,6 @@
 import { BackupKey, RestoreKey } from "./key-page.tsx";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, Copy, GitBranch, Radio } from "lucide-react";
+import { ArrowLeft, Check, Copy, Download, GitBranch, Radio } from "lucide-react";
 import { createRepository } from "./create.ts";
 import { getReplica, type Origin } from "./library.ts";
 import { importBundle } from "./import.ts";
@@ -11,6 +11,8 @@ import { checkInvite, verify } from "./identity.ts";
 import { seedFile } from "./sync.ts";
 import { useSession, setPinned } from "./pins.ts";
 import { MAX_BUNDLE } from "./pack.ts";
+import { canHost, cloneUrl, hostName, hostRoute, parseHostRoute, publish, readBranch, readHosted, type Hosted } from "./host.ts";
+import { useHost } from "./use-host.ts";
 
 function message(e: unknown) {
   return e instanceof Error ? e.message : "Could not complete this transfer.";
@@ -234,8 +236,70 @@ function AddProject({ mode, name }: { mode: string; name: string }) {
     </>
   );
 }
-function TransferPage({ invite, sender }: { invite: Invite; sender: boolean }) {
+function PublishToHost({ repo, host }: { repo: string; host?: string }) {
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<Hosted>();
+  const [error, setError] = useState("");
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+  if (!host)
+    return (
+      <p>
+        To keep this repository online without your own browser, choose a repository host under
+        Settings.
+      </p>
+    );
+  if (!canHost(repo))
+    return (
+      <p>
+        {hostName(host)} cannot serve a name that ends in .git. Create or import the repository
+        under another name to publish it there.
+      </p>
+    );
+  async function start(host: string) {
+    const controller = new AbortController();
+    active.current = controller;
+    setBusy(true);
+    setError("");
+    setDone(undefined);
+    try {
+      const copy = await getReplica(repo);
+      const origin = copy.project.replica!;
+      const target = { host, publicKey: origin.publicKey, repo };
+      await publish(target, { origin, bundle: copy.bundle }, controller.signal);
+      setDone(target);
+    } catch (e) {
+      if (!controller.signal.aborted) setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <p>
+        {hostName(host)} can serve this signed branch when every browser is closed. Anyone will be
+        able to read the repository and its peer invite. Publish again after new commits.
+      </p>
+      <div className="actions">
+        <button className="subtle" disabled={busy} onClick={() => start(host)}>
+          {busy ? "Publishing…" : "Publish to " + hostName(host)}
+        </button>
+      </div>
+      {done && (
+        <>
+          <p role="status">Published. {hostName(done.host)} has your latest commit.</p>
+          <Code title="Browser link" value={new URL(hostRoute(done), location.href).href} />
+          <Code title="Clone with Git" value={"git clone " + cloneUrl(done)} />
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </>
+  );
+}
+function TransferPage({ invite, sender, from }: { invite: Invite; sender: boolean; from?: string }) {
   const { repo } = invite;
+  const selected = useHost();
+  const host = selected.off ? undefined : (from ?? selected.host);
   const session = useSession(repo);
   const [result, setResult] = useState<Origin>();
   const current = result ?? (sender ? replicas.get(repo)?.replica : undefined) ?? invite;
@@ -251,9 +315,16 @@ function TransferPage({ invite, sender }: { invite: Invite; sender: boolean }) {
   const [stats, setStats] = useState({ bytes: 0, peers: 0, current: 0 });
   const [running, setRunning] = useState(false);
   const [saved, setSaved] = useState(false);
+  // Where this repository can be downloaded without a peer.
+  const source = !sender && !invite.offer && canHost(repo) ? host : undefined;
   const active = useRef<AbortController | null>(null);
+  const fromHost = useRef(false);
   const accept = useRef<((code: string) => Promise<void>) | undefined>(undefined);
   useEffect(() => () => active.current?.abort(), []);
+  // Off applies at once, also to a download that has already started.
+  useEffect(() => {
+    if (selected.off && running && fromHost.current) stop();
+  }, [selected.off]);
   useEffect(() => {
     let cancelled = false;
     verify(invite)
@@ -295,13 +366,15 @@ function TransferPage({ invite, sender }: { invite: Invite; sender: boolean }) {
     setRunning(false);
     setStats({ bytes: 0, peers: 0, current: 0 });
   }
-  async function start(direct: boolean) {
+  async function start(mode: "peers" | "direct" | "host") {
+    const direct = mode === "direct";
     stop();
     setError("");
     setRunning(true);
     const controller = new AbortController(),
       signal = controller.signal;
     active.current = controller;
+    fromHost.current = mode === "host";
     const fail = (reason: string) => {
       if (!signal.aborted) {
         stop();
@@ -329,8 +402,8 @@ function TransferPage({ invite, sender }: { invite: Invite; sender: boolean }) {
           setStatus("Verified and saved on this device.");
         }
       } catch (e) {
-        // Direct pairing has one peer. Discovery can still try the next one.
-        if (direct) return fail(message(e));
+        // Pairing and hosts have one source. Discovery can still try the next peer.
+        if (mode !== "peers") return fail(message(e));
         if (!signal.aborted) {
           setError(message(e));
           setStatus("Looking for another seeder…");
@@ -345,7 +418,21 @@ function TransferPage({ invite, sender }: { invite: Invite; sender: boolean }) {
       const base =
         !sender && copy ? { origin: copy.project.replica!, bundle: copy.bundle } : undefined;
       if (base) checkInvite(base.origin, invite);
-      if (!direct && session)
+      if (mode === "host" && host) {
+        const target = { host, publicKey: invite.publicKey, repo };
+        setStatus("Checking " + hostName(host) + "…");
+        const origin = await readBranch(target, signal);
+        if (!origin) throw new Error(hostName(host) + " has no copy of this repository.");
+        if (base && base.origin.seq >= origin.seq)
+          throw new Error("You already have the latest revision from " + hostName(host) + ".");
+        const { bundle, wireBytes } = await readHosted(target, origin, base, signal, (bytes, expected) => {
+          setLimit(expected);
+          setStats({ bytes, peers: 0, current: bytes });
+          setStatus("Downloading from " + hostName(host) + "…");
+        });
+        return await received(bundle, origin, wireBytes);
+      }
+      if (mode === "peers" && session)
         throw new Error(
           "Already following this repository. Stop automatic seeding to connect separately.",
         );
@@ -414,7 +501,9 @@ function TransferPage({ invite, sender }: { invite: Invite; sender: boolean }) {
   }
   return (
     <>
-      <h1>{sender ? "Share with peers" : saved ? "Repository saved" : "Get from a peer"}</h1>
+      <h1>
+        {sender ? "Share with peers" : saved ? "Repository saved" : from ? "Get from a host" : "Get from a peer"}
+      </h1>
       <div className="peer-info">
         <strong>
           <GitBranch size={17} /> {repo}
@@ -470,6 +559,12 @@ function TransferPage({ invite, sender }: { invite: Invite; sender: boolean }) {
                   same branch can replace it.
                 </p>
               )}
+              {source && (
+                <p>
+                  {hostName(source)} can send the repository now. It sees your network address. This
+                  browser checks the publisher’s signature and every Git object.
+                </p>
+              )}
               {!invite.offer && (
                 <p>
                   Automatic discovery uses public trackers and STUN. Git data travels directly over
@@ -481,14 +576,22 @@ function TransferPage({ invite, sender }: { invite: Invite; sender: boolean }) {
               )}
               {valid && (
                 <div className="actions">
+                  {source && (
+                    <button className="primary" onClick={() => start("host")}>
+                      <Download size={16} /> Get from {hostName(source)}
+                    </button>
+                  )}
                   {!invite.offer && !session && (
-                    <button className="primary" onClick={() => start(false)}>
+                    <button
+                      className={source ? "subtle" : "primary"}
+                      onClick={() => start("peers")}
+                    >
                       <Radio size={16} />
                       {sender ? "Start seeding" : "Connect to peers"}
                     </button>
                   )}
                   {(sender || invite.offer) && (
-                    <button className={sender ? "subtle" : "primary"} onClick={() => start(true)}>
+                    <button className={sender ? "subtle" : "primary"} onClick={() => start("direct")}>
                       {sender ? "Pair directly" : "Create reply"}
                     </button>
                   )}
@@ -531,6 +634,9 @@ function TransferPage({ invite, sender }: { invite: Invite; sender: boolean }) {
                           value={new URL(invitePath(current), location.href).href}
                         />
                       </>
+                    )}
+                    {replicas.get(repo)?.replica?.publisher && !selected.off && (
+                      <PublishToHost repo={repo} host={host} />
                     )}
                     <details>
                       <summary>Seed with the browser closed</summary>
@@ -598,6 +704,69 @@ function TransferPage({ invite, sender }: { invite: Invite; sender: boolean }) {
     </>
   );
 }
+// A host link names a host and a publisher. The host supplies the signed
+// revision, and only that publisher's signature makes it an invite.
+function HostPage({ hash }: { hash: string }) {
+  const { off } = useHost();
+  const [invite, setInvite] = useState<Origin>();
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  let target: Hosted | undefined;
+  let invalid = "";
+  try {
+    target = parseHostRoute(hash);
+  } catch (e) {
+    invalid = message(e);
+  }
+  const { host, publicKey, repo } = target ?? {};
+  useEffect(() => {
+    setInvite(undefined);
+    setError("");
+    if (off || !host || !publicKey || !repo) return;
+    const controller = new AbortController();
+    readBranch({ host, publicKey, repo }, controller.signal)
+      .then((origin) => {
+        if (controller.signal.aborted) return;
+        if (origin) setInvite(origin);
+        else setError(hostName(host) + " has no copy of " + repo + " from this publisher.");
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(message(e));
+      });
+    return () => controller.abort();
+  }, [host, publicKey, repo, off, attempt]);
+  if (invite && !off) return <TransferPage key={invite.signature} invite={invite} sender={false} from={host} />;
+  return (
+    <>
+      <h1>Get from a host</h1>
+      {target && (
+        <div className="peer-info">
+          <strong>
+            <GitBranch size={17} /> {target.repo}
+          </strong>
+          <p>{hostName(target.host)}</p>
+          <p>
+            Publisher key <code>{target.publicKey}</code>
+          </p>
+        </div>
+      )}
+      {invalid ? (
+        <p role="alert">{invalid}</p>
+      ) : off ? (
+        <p>Repository hosts are off. Turn them on under Settings to open this link.</p>
+      ) : error ? (
+        <>
+          <p role="alert">{error}</p>
+          <button className="subtle" onClick={() => setAttempt(attempt + 1)}>
+            Try again
+          </button>
+        </>
+      ) : (
+        <p role="status">Reading the signed revision…</p>
+      )}
+    </>
+  );
+}
 function Upgrade({ repo }: { repo: string }) {
   const [error, setError] = useState("");
   async function upgrade() {
@@ -661,6 +830,8 @@ export default function PeerPage({ hash }: { hash: string }) {
         <BackupKey repo={repo} />
       ) : mode === "recover" ? (
         <RestoreKey />
+      ) : mode === "host" ? (
+        <HostPage hash={hash} />
       ) : invite ? (
         sender && !invite.signature ? (
           <Upgrade repo={repo} />

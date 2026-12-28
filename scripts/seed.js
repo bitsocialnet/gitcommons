@@ -2,7 +2,7 @@
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
-import { RTCPeerConnection } from "node-datachannel/polyfill";
+import "./node-rtc.js";
 import { invitePath, openSwarm, pair } from "../src/git/transfer.ts";
 import { checkAdvance, checkedBundle, readSeed, seedFile } from "../src/git/sync.ts";
 import { MAX_BUNDLE, check } from "../src/git/pack.ts";
@@ -10,30 +10,6 @@ import { branchTarget, publicTarget } from "../src/inbox/messages.ts";
 import { seedInbox } from "./patch-inbox.js";
 import { maintainerKeys, pilots } from "./pilots.js";
 
-// libdatachannel generates SDP automatically and fires negotiationneeded
-// synchronously inside createDataChannel. Browser callers install handlers
-// just after creation and await setLocalDescription() before reading SDP.
-class NodePeer extends RTCPeerConnection {
-  pending = false;
-  createDataChannel(label, options) {
-    const channel = super.createDataChannel(label, options);
-    this.pending = true;
-    queueMicrotask(() => {
-      if (this.pending) this.onnegotiationneeded?.(new Event("negotiationneeded"));
-    });
-    return channel;
-  }
-  get signalingState() {
-    return this.pending ? "stable" : super.signalingState;
-  }
-  async setLocalDescription(description) {
-    if (description) return super.setLocalDescription(description);
-    const offer = this.pending;
-    this.pending = false;
-    await (offer ? this.createOffer() : this.createAnswer());
-  }
-}
-globalThis.RTCPeerConnection = NodePeer;
 const args = process.argv.slice(2);
 function option(name) {
   const index = args.indexOf(name);

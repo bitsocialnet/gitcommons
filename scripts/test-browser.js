@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
 import { reviewTests } from "./test-reviews.js";
+import { hostTests } from "./test-host.js";
 
 let announcements = 0;
 const { tracker, local } = await loopback(
@@ -763,13 +764,19 @@ async function suite() {
   );
 }
 try {
-  // Both halves are independent, so they can run side by side in two processes.
-  if (!process.argv.includes("--skip-reviews"))
+  // The review half and the rest are independent, so they can run side by side in two processes.
+  const has = (flag) => process.argv.includes(flag);
+  const hostOnly = has("--host-only");
+  if (!hostOnly && !has("--skip-reviews"))
     await reviewTests({
       client, click, url, replicate, dir, daemon, stop, inspect, local, backupKey, recover, browser,
     });
   assert.deepEqual(errors, []);
-  if (!process.argv.includes("--reviews-only")) await suite();
+  if (!has("--reviews-only")) {
+    await hostTests({ browser, client, click, url, dir, local, processes, errors });
+    assert.deepEqual(errors, []);
+    if (!hostOnly) await suite();
+  }
 } finally {
   for (const child of processes) child.kill();
   if (!stopped) await server.close();

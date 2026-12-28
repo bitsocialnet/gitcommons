@@ -23,7 +23,7 @@ Where it is going: a Git-native peer-to-peer code layer combined with Bitsocial 
 - **Code stays Git.** Repositories replicate peer to peer, Radicle-style, and existing projects can start by mirroring from GitHub.
 
 > [!NOTE]
-> **Prototype.** Today you can read public projects and Radicle repositories, star them and follow their activity, send and review signed patches, create repositories, copy them between browsers and join a project's Bitsocial discussion. You cannot push to it with ordinary Git yet, and a repository is only online while someone seeds it. [Launch notes](docs/launch.md) list what is missing. The larger forge belongs in [Phase 5 of the Bitsocial master plan](https://bitsocial.net/#master-plan-phase-5).
+> **Prototype.** Today you can read public projects and Radicle repositories, star them and follow their activity, send and review signed patches, create repositories, copy them between browsers and join a project's Bitsocial discussion. Ordinary `git push` works only with a [repository host you run yourself](#push-to-a-repository-host), and a repository is only online while someone seeds or hosts it. [Launch notes](docs/launch.md) list what is missing. The larger forge belongs in [Phase 5 of the Bitsocial master plan](https://bitsocial.net/#master-plan-phase-5).
 
 > [!IMPORTANT]
 > GitCommons is a working name (see [Naming](#naming)). This project is independent and is not affiliated with or endorsed by GitHub, Inc. or the Git project.
@@ -96,6 +96,25 @@ Append `--direct` for tracker-free serving. Paste the recipient’s reply into t
 
 The reader supports complete v2/v3 SHA-1 bundles with one branch, UTF-8 paths, up to 128 MiB per bundle, 64 MiB per object and 150,000 objects. Additional expansion and traversal limits protect the browser. Tags, thin bundles, LFS payloads and submodule repositories are outside this transfer. Export your local branch using **Download Git bundle** before clearing site data or moving to another origin.
 
+### Push to a repository host
+
+A repository host accepts signed pushes and serves browsers and `git clone` after every tab is closed. The signing key stays on your computer. This is a localhost prototype and there is no public host yet. From a checkout with dependencies installed, run the following. `key` prints your publisher key and creates it on first use.
+
+```sh
+ln -s "$PWD/bin/git-remote-gitcommons" ~/.local/bin/
+git-remote-gitcommons key
+corepack yarn host --store ~/gc-host --allow <key>
+```
+
+In any Git repository, push one branch to a `gitcommons::` address. Anyone who can reach the host can clone it with ordinary Git.
+
+```sh
+git push gitcommons::http://127.0.0.1:8420/<key>/alice/grove main
+git clone http://127.0.0.1:8420/<key>/alice/grove.git
+```
+
+Paste the clone address into **Open repository** to read it in a browser. To publish a repository created in a browser, choose the host under **Settings → Repository host**, then use **Share with peers → Publish to …**. Publishing makes the repository and its peer invite public. See [the host design](docs/git-host.md) for trust, limits and what is missing.
+
 ### Use Bitsocial discussions
 
 Open the URL Vite prints. Choose **Open repository → bitsocialnet/5chan → Discussions** for live feedback or **bitsocialnet/seedit → Discussions** for AskSeedit. Use **New discussion** or **Reply** to publish publicly with the Bitsocial account stored in this browser on this origin. To post as the same person you are on Seedit, log in with your Bitsocial account first. A reachable community peer is needed to read current conversations and accept posts. Review the destination and local account before posting.
@@ -121,7 +140,7 @@ Accounts use `wss://rpc.bitsocialforge.com` by default. Set `VITE_FORGE_RPC_URL`
 
 ### Choose the services you use
 
-**Settings** lists the services you can replace and what each one can see: the Radicle seed, the peer trackers and the account service. If your seed has no answer, the public seeds are asked next unless you turn that off. Two people find each other only when they share a tracker, so agree on one before changing it. **Use defaults** restores the public ones.
+**Settings** lists the services you can replace and what each one can see: the Radicle seed, the peer trackers, the repository host and the account service. If your seed has no answer, the public seeds are asked next unless you turn that off. Two people find each other only when they share a tracker, so agree on one before changing it. **Use defaults** restores the public ones.
 
 Reading a public project needs only the site. [What the app contacts](docs/discovery-and-providers.md#what-the-app-contacts) lists every other connection, including the ones that cannot be changed yet.
 
@@ -205,6 +224,8 @@ Pass `--collaboration` to also run the contribution check and save the record ID
 
 Run `corepack yarn type-check`, `corepack yarn test`, `corepack yarn build` and `corepack yarn test:p2p` with GitCommons' full public history available. The last command needs Chrome or `CHROMIUM_PATH` pointing to Chromium. It verifies public browsing, peer delivery, offline patch review, native Git clones and forks. Include the full catalog with `corepack yarn build:public` to also test a one-line Seedit translation. Six more isolated browser profiles exercise signed updates, forks, encrypted backups, recovery, seeder restarts and automatic sync over real WebRTC with the HTTP server shut down. A loopback tracker handles test offers and answers. Use `corepack yarn preview` to try the app.
 
+The same suite pushes from the command line to a local repository host and opens the result in new browser profiles. After a build, `node scripts/test-browser.js --host-only` runs just that part.
+
 After a normal build, `corepack yarn test:reviews` runs just the review scenarios from that suite. It checks the two-tab demo, a queued submission, change requests, concurrent reviews, interrupted commits, Git synchronization, independent forks and a public maintainer’s integration branch. With Seedit available it also checks a translation through two seeder restarts and verifies the accepted one-line diff using native Git.
 
 ## Documents
@@ -215,6 +236,7 @@ After a normal build, `corepack yarn test:reviews` runs just the review scenario
 | [Launching GitCommons](docs/launch.md) | What must be true before an announcement, similar projects, and honest answers to likely questions |
 | [Discovery and providers](docs/discovery-and-providers.md) | How stars, follows, feeds, search and CI can work with services anyone can replace, and why directories and passes are not needed yet |
 | [Patch inbox](docs/patch-inbox.md) | Maintainer setup, signed reviews, peer availability and pilot limits |
+| [Repository host](docs/git-host.md) | Signed pushes, clone addresses, browser delivery, provider choice and limits for an always-on host |
 | [architecture-brief.md](architecture-brief.md) | A second architecture synthesis covering project pages, identity, discussions, issues, CI and a minimal prototype |
 | [radicle-research.md](radicle-research.md) | A deep dive on Radicle: its peer-to-peer architecture, Collaborative Objects, CI broker, social-layer gap and collaboration options |
 | [master-plan-context.md](master-plan-context.md) | The relevant Bitsocial master plan phases and the protocol primitives this project depends on |

@@ -17,7 +17,7 @@ GitCommons has no company behind it, so no service gets a permanent place in it.
 | Radicle seed | Reading Radicle repositories | **Today.** Chosen in settings, with other public seeds as fallback |
 | Peer trackers | Introducing browsers to each other | **Today.** Chosen in settings. Direct pairing needs none |
 | Account service | Email sign-up and an encrypted copy of the key ([BSIP-26](https://github.com/bitsocialnet/BSIPs)) | **Today**, chosen in settings. The default service has not opened to this site yet |
-| Repository host | `git push`, `git clone` and staying online | Localhost prototype |
+| [Repository host](git-host.md) | `git push`, `git clone` and staying online | Localhost prototype, chosen in settings. No default host yet |
 | Feed and trending | Ranking projects and activity beyond the people you follow | Planned |
 | Search | Finding code and projects | Planned. Today search covers the public projects and one Radicle seed |
 | CI runners | Running checks on patches | Planned |
@@ -36,6 +36,7 @@ Bitsocial Forge may run some of these. It gets a line in the list like anyone el
 | Explore, a Radicle repository, Starred | `seed.radicle.at`, then `oak.radicle.garden` | The Radicle repositories you open, search for or star | Settings, with the public seeds on or off |
 | Sharing, following or sending a patch | Public WebTorrent trackers | That two browsers want to meet, not what they exchange | Settings |
 | The same | Google and Cloudflare STUN servers | Nothing more than the address | Not yet. **Pair directly** uses none |
+| Opening a host link, or getting from or publishing to a host | The [repository host](git-host.md) in the link or in settings. There is no default yet | The repositories you open or publish, never a signing key | Settings, with hosts on or off |
 | Discussions, a profile, being logged in | Bitsocial peers and their public routers, plus public Ethereum gateways that look up `.bso` and `.eth` names | The communities and profiles you read | Not yet |
 | Logging in or signing up | The account service, and Cloudflare's bot check | Your email, a login secret made from your password, and an encrypted copy of your key | Settings |
 | Peer-to-peer statistics | Public IP location services | The addresses of the peers on the map | Leave the panel closed |

@@ -5,6 +5,8 @@ import { parseTrackers, publicHost, saveServices, services } from "./services.ts
 import { accountsAvailable } from "./accounts/entry.tsx";
 import { DEFAULT_FORGE_RPC_URL } from "./accounts/host.ts";
 import { currentSeed, SEEDS } from "./radicle/api.ts";
+import { hostOrigin } from "./git/host.ts";
+import { defaultHost } from "./git/use-host.ts";
 const Stats = later(() => import("./stats.tsx").then((m) => m.default), "Peer-to-peer statistics");
 export function Theme() {
   const [dark, setDark] = useState(document.documentElement.dataset.theme === "dark");
@@ -88,11 +90,14 @@ function Providers() {
         return parsed;
       };
       const seed = host("seed");
+      const repositories = field("host");
       setSaved(
         saveServices({
           ...(seed && { seed: currentSeed(seed) }),
           ...(!data.has("fallback") && { onlySeed: true }),
           trackers: parseTrackers(field("trackers")),
+          ...(repositories && { host: hostOrigin(repositories) }),
+          ...(!data.has("hosts") && { noHost: true }),
           accounts: host("accounts"),
         }),
       );
@@ -147,6 +152,25 @@ function Providers() {
         Both peers need one tracker in common. Public Google and Cloudflare STUN servers help them
         connect and see the address too.
       </small>
+      <label htmlFor="service-host">Repository host</label>
+      <input
+        id="service-host"
+        name="host"
+        inputMode="url"
+        defaultValue={saved.host}
+        placeholder={defaultHost() ?? "No default yet. Or https://git.example.org"}
+        autoCapitalize="off"
+        spellCheck={false}
+        aria-describedby="service-host-note"
+      />
+      <small id="service-host-note">
+        Keeps repositories online when browsers are closed. Sees your network address and the
+        repositories you open from it or publish to it, never a signing key.
+      </small>
+      <label className="check">
+        <input type="checkbox" name="hosts" defaultChecked={!saved.noHost} />
+        Use repository hosts, including ones named in links
+      </label>
       {accountsAvailable() && (
         <>
           <label htmlFor="service-accounts">Account service</label>

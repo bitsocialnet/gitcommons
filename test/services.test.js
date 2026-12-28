@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseServices, parseTrackers, publicHost } from "../src/services.ts";
+import { parseServices, parseTrackers, publicHost, saveServices, services } from "../src/services.ts";
 import { parseRoute } from "../src/project.ts";
 import { SEEDS, seedOrder } from "../src/radicle/api.ts";
 
@@ -42,6 +42,32 @@ test("damaged choices return to the defaults", () => {
     seed: "seed.example.org",
     trackers: ["wss://t.example/"],
   });
+});
+
+test("a repository host is an https origin or this computer, and off keeps the address", (t) => {
+  const saved = (choice) => parseServices(JSON.stringify(choice));
+  assert.deepEqual(saved({ host: "Git.Example.org/" }), { host: "https://git.example.org" });
+  assert.deepEqual(saved({ host: "http://127.0.0.1:8420" }), { host: "http://127.0.0.1:8420" });
+  for (const host of ["http://git.example.org", "https://git.example.org/path", "", 5])
+    assert.deepEqual(saved({ host }), {}, String(host));
+  assert.deepEqual(saved({ host: "https://git.example.org", noHost: true }), {
+    host: "https://git.example.org",
+    noHost: true,
+  });
+  // Off is a choice of its own. The default is no choice at all.
+  assert.deepEqual(saved({ noHost: true }), { noHost: true });
+  assert.deepEqual(saved({ noHost: "yes" }), {});
+
+  const store = new Map();
+  t.mock.getter(globalThis, "localStorage", () => ({
+    getItem: (key) => store.get(key) ?? null,
+    setItem: (key, value) => store.set(key, value),
+    removeItem: (key) => store.delete(key),
+  }));
+  saveServices({ noHost: true });
+  assert.deepEqual(services(), { noHost: true });
+  saveServices({});
+  assert.equal(store.size, 0);
 });
 
 test("the chosen seed answers alone when the public ones are left out", (t) => {
