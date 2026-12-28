@@ -92,14 +92,14 @@ A star lives in the profile of the person who gave it. Counting the stars of one
 **A provider must supply the signed records behind each count.** A number alone is not enough. With the records:
 
 - Anyone can check that a provider did not invent a star.
-- A provider that misses some can be caught, and its answer can be combined with another's. For each person, the newest signed list wins, so a removed star does not come back.
+- A provider that misses some can be caught, and its answer can be combined with another's. The app or provider doing this must look up the newest signed list of every person in any answer, because a provider that saw a star removed just leaves that person out. Then a removed star does not come back.
 - Every answer says who counted, when, by which rules and how much of the network was read. This matches the [bitsocial-graph decision](https://github.com/bitsocialnet/bitsocial-graph/blob/master/DECISION.md#counts-and-inverse-indexing).
 
 The app checks a sample or asks for the full list when someone opens it. It does not download every record to show a number.
 
 **On screen there is one number,** from a good default. The provider is a setting that most people never open. Two honest providers with the same rules should show nearly the same raw count. They differ when they decide which accounts look fake, so a filtered count is labeled as one.
 
-A provider can be a company, a community or a program someone runs at home. It can use any storage, including a chain, as long as it returns the same signed records. The stars themselves stay in profiles and are not written to a chain.
+A provider can be a company, a community or a program someone runs at home. It can choose its own storage, except Bitsocial Chain, as long as it returns the same signed records. One that uses another chain should say so, because records there cannot be removed. The stars themselves live in profiles.
 
 Later, people could pick a graph from a public list, as planned for feeds. A graph answers "who starred this". A feed decides what to show first. They are separate choices, and a feed can be built on any graph.
 
