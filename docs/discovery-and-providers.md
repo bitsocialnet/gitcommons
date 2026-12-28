@@ -64,15 +64,16 @@ A star and a follow should be public statements signed by a person's own key and
 
 **Stars and follows should be one shared format for every Bitsocial app.** A follow points at a person and a star points at a thing, but both are signed the same way, stored in the same place and removed the same way. One graph provider can then serve GitCommons, the Bitsocial social app and the rest, and a follow made in one app counts in the others.
 
-That format does not exist yet. [bitsocial-graph](https://github.com/bitsocialnet/bitsocial-graph) plans it for profiles and follows, but does not mention stars. GitCommons should propose adding them there and not invent its own format. One point to settle: that plan avoids timestamps on follows, while a star needs one, as described below.
+That format does not exist yet. [bitsocial-graph](https://github.com/bitsocialnet/bitsocial-graph/blob/master/DECISION.md#stars) plans it for profiles, follows and stars, and GitCommons should use it and not invent its own. **Each profile publishes its stars as one signed list, and each newer list replaces the one before.** One point is still open there: the first follow format will not require timestamps, while stars need them, as described below.
 
-What a star has to contain:
+What each star in the list has to contain:
 
 | Field | Why |
 | --- | --- |
 | What was starred | A Radicle ID, a GitCommons publisher key with the repository name, or the address of the original forge. **Never a bare `owner/name`**, because two people can publish the same one |
 | When | To build "recently starred" and to spot bursts |
-| Removed or not | Removing a star has to replace the earlier statement |
+
+Removing a star means publishing a newer list without it.
 
 Stars saved today identify a public project by `owner/name`. The app has to resolve them to one of the forms above before it publishes them, and ask first. Someone who starred privately did not agree to a public list.
 
@@ -91,11 +92,11 @@ A star lives in the profile of the person who gave it. Counting the stars of one
 
 **A provider must supply the signed records behind each count.** A number alone is not enough. With the records:
 
-- Anyone can check that a provider did not invent a star.
+- Anyone can check that a provider did not invent a star. A valid signature shows that the person gave the star, not that it still stands: a provider could keep serving an old list after a star was removed. To check that, the app has to compare the list with the newest one in the person's profile.
 - A provider that misses some can be caught, and its answer can be combined with another's. The app or provider doing this must look up the newest signed list of every person in any answer, because a provider that saw a star removed just leaves that person out. Then a removed star does not come back.
 - Every answer says who counted, when, by which rules and how much of the network was read. This matches the [bitsocial-graph decision](https://github.com/bitsocialnet/bitsocial-graph/blob/master/DECISION.md#counts-and-inverse-indexing).
 
-The app checks a sample or asks for the full list when someone opens it. It does not download every record to show a number.
+The app checks a sample, both the signatures and whether those lists are still the newest, or asks for the full list when someone opens it. It does not download every record to show a number.
 
 **On screen there is one number,** from a good default. The provider is a setting that most people never open. Two honest providers with the same rules should show nearly the same raw count. They differ when they decide which accounts look fake, so a filtered count is labeled as one.
 
