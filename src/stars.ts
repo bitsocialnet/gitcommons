@@ -3,8 +3,9 @@ import { isRepo } from "./project.ts";
 import { isRid } from "./radicle/api.ts";
 
 /**
- * Stars live on this device. `id` is what a published star would name too: a Radicle ID, or the
- * owner/name of a GitCommons project. `name` and `description` only label it while it loads.
+ * Stars live on this device. `id` is a Radicle ID, or the owner/name of a project on this site. An
+ * owner/name is only unique here, so publishing a star would need the publisher key as well
+ * (docs/discovery-and-providers.md). `name` and `description` only label it while it loads.
  */
 export type Star = { id: string; name: string; description?: string; at: number };
 export const MAX_STARS = 200;

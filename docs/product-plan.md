@@ -2,6 +2,12 @@
 
 Give an open source project a public home that its users can copy, improve and keep online. A maintainer should be able to try it alongside an existing Git remote. A contributor should be able to fix something from a link, even without a GitHub account.
 
+## Where it stands
+
+As of 2026-12-28, the parts that work well are reading a real project quickly, sending a signed patch without an account, reviewing it, and keeping a verified copy. The app also reads any repository on public Radicle seeds.
+
+It is ready for a quiet release and not for an announcement. A project cannot push to it with Git, nothing stays online by itself, and no maintainer is set up to answer patches on the public projects. [Launching GitCommons](launch.md) explains what has to change first and answers the questions people will ask. [Discovery and providers](discovery-and-providers.md) covers stars, follows, feeds, CI and why directories and passes are not needed yet.
+
 ## What to test first
 
 Small projects already hear from people who will explain a bug or fix a translation but rarely open pull requests. Will more of those people contribute if they can edit directly from the application? Will maintainers keep the link if those contributions fit their existing review workflow?
@@ -15,23 +21,26 @@ Look for a repeated exchange between independent people. A successful demo prove
 
 ## Build order
 
-| Priority | Goal | How to tell it works |
-| --- | --- | --- |
-| 1 | Host GitCommons on GitCommons | A fresh browser can open the project without an invite, inspect real files, history and diffs, keep a verified copy offline, share it and see actual peer connections. A seeder can serve it after the original browser closes. |
-| 2 | Mirror existing projects | Start with GitCommons, 5chan and Seedit. Refresh the default branch from the public upstream without a migration. Show the revision, source and freshness. Keep the last usable copy through outages. |
-| 3 | Close the contribution loop | A person can send a reviewable patch from a browser. A second person can verify the base, review, request changes or accept it, and see the result in Git. Support live issues and discussions. Link a resolved request to its implementation and release. |
-| 4 | Give people a reason to return | Add subscriptions, a maintainer inbox and notifications for relevant replies, reviews, merges and releases. Avoid requiring another inbox to check manually. |
-| 5 | Make contributions discoverable | Build on the existing Bitsocial account beta. Show projects, contributions, follows and activity on portable developer profiles. |
-| 6 | Help projects find users | Add search, topics, project discovery and trending based on meaningful activity. |
-| 7 | Fund useful work | Explore [funded issues and agent bounties](../funded-issues.md), competing CI runners and sponsorship once review and acceptance are dependable. |
+| Priority | Goal | How to tell it works | Status |
+| --- | --- | --- | --- |
+| 1 | Host GitCommons on GitCommons | A fresh browser can open the project without an invite, inspect real files, history and diffs, keep a verified copy offline, share it and see actual peer connections. A seeder can serve it after the original browser closes. | Done |
+| 2 | Mirror existing projects | Start with GitCommons, 5chan and Seedit. Refresh the default branch from the public upstream without a migration. Show the revision, source and freshness. Keep the last usable copy through outages. | Done. Refreshes when the site is built |
+| 3 | Close the contribution loop | A person can send a reviewable patch from a browser. A second person can verify the base, review, request changes or accept it, and see the result in Git. Support live issues and discussions. Link a resolved request to its implementation and release. | Patches and reviews done. Needs a real maintainer on each pilot, and issues |
+| 4 | Accept `git push` | A maintainer adds a remote and pushes. The project stays online after every tab closes. `git clone` works for anyone. Anyone can run the host, and it never holds a publishing key. | Localhost prototype. The gap that blocks an announcement |
+| 5 | Give people a reason to return | Follow the activity of starred projects. Add a maintainer inbox and notifications for relevant replies, reviews, merges and releases. Avoid requiring another inbox to check manually. | Private stars, a feed and an inbox done |
+| 6 | Make contributions discoverable | Build on the Bitsocial account beta. Show projects, contributions, public stars, follows and activity on portable developer profiles. | Waits for account sign-up and a shared follow format |
+| 7 | Help projects find users | Add search, topics, project discovery and trending based on meaningful activity, from providers people choose. | Explore and Radicle search done |
+| 8 | Run checks and fund useful work | Competing CI runners, [funded issues and agent bounties](../funded-issues.md) and sponsorship once review and acceptance are dependable. | Planned |
 
-Keep Git portable throughout. Make the trust source visible, protect local copies and publisher keys, and keep peer participation explicit. Handle unreachable Radicle seeds automatically where possible. Never imply that one saved copy guarantees availability or that a mirror includes every branch, issue or release artifact.
+Priorities 1 to 5 need no company to run anything except a default repository host. Search, trending, totals and CI need always-on services, so they come later and always as a [choice of provider](discovery-and-providers.md#the-rule-for-every-service).
+
+Keep Git portable throughout. Make the trust source visible, protect local copies and publisher keys, and keep peer participation explicit. Never imply that one saved copy guarantees availability or that a mirror includes every branch, issue or release artifact.
 
 ## First review checkpoint
 
 Run `corepack yarn build:public` and `corepack yarn preview` in a full checkout. The [setup guide](../README.md#explore-the-public-projects) also covers using existing clones. Open the URL printed by Vite. The GitCommons snapshot shows published source. Local development changes stay out of the public catalog.
 
-1. **Follow a change.** Choose **Explore GitCommons**, open the README, then inspect its history and a diff. Choose **Save offline**, disconnect and reload. Download the Git bundle and clone it with Git. Reconnect and try **Share this snapshot** with a second browser that has the same catalog.
+1. **Follow a change.** Choose **Explore projects → bitsocialnet/gitcommons**, open the README, then inspect its history and a diff. Choose **Save offline**, disconnect and reload. Download the Git bundle and clone it with Git. Reconnect and try **Share this snapshot** with a second browser that has the same catalog.
 2. **Try a small contribution.** Open **Seedit → Patches** and select a language, or append `#/bitsocialnet/seedit/patches/translate/it` to the preview URL. Change one phrase and preview the diff. Open the review link in a second browser profile on the same machine. Save it for review and try a local fork or the [Git patch workflow](../README.md#contribute-in-the-browser).
 3. **Trace shipped feedback.** Open **5chan → Shipped from feedback**. Compare the image paste request, the six changed files and the release. The links are curated. The original merge happened upstream.
 
@@ -75,14 +84,13 @@ For each willing pilot, record where they entered, time to first file and first 
 
 ## Before Show HN
 
+These are launch targets, not a claim of product-market fit.
+
 - [ ] A stranger can explore a real project in under five seconds on a cold visit.
 - [ ] A first-time contributor can send a useful change in under two minutes without registering.
 - [ ] A visitor can replicate a repository, disconnect, inspect it and recover a clone with ordinary Git.
+- [ ] A maintainer can push to it with ordinary Git, and the project stays online.
 - [ ] At least three independent projects use GitCommons beyond the internal pilots.
 - [ ] External contributors return voluntarily.
 
-Measure the first two with people on ordinary connections. Keep automated timings separate. These are launch targets, not a claim of product-market fit.
-
-Suggested title — **Show HN: GitCommons – A P2P GitHub alternative that runs entirely in your browser**
-
-Link to something visitors can try immediately. Describe what runs locally, how projects stay available, what still depends on other services and what remains experimental. Follow the [Show HN guidelines](https://news.ycombinator.com/showhn.html). The project owner handles the announcement.
+Measure the first two with people on ordinary connections. Keep automated timings separate. [Launching GitCommons](launch.md) has the release steps, the title, the first comment and answers to likely questions. The project owner handles the announcement.

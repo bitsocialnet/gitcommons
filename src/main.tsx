@@ -143,7 +143,7 @@ function OpenRepo({ dialog }: { dialog: React.RefObject<HTMLDialogElement | null
         <a href="#/import">Import bundle</a>
         <a href="#/join">Get from a peer</a>
         <a href="#/recover">Restore signing key</a>
-        <a href="#/rad">Browse Radicle</a>
+        <a href="#/explore">Explore projects</a>
       </div>
       <h3 className="saved-heading">Repositories</h3>
       {[...new Set([...projects(), ...Object.keys(examples)])].map((repo) => (

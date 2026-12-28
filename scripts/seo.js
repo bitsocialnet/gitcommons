@@ -31,7 +31,10 @@ GitCommons combines two open networks: Radicle for code collaboration and Bitsoc
 ## Source and documents
 
 - [Source code](${repo}): The app, its tests and its documentation.
-- [README](${doc("README.md")}): How to run the prototype, create and share repositories, browse Radicle and sign in with a Bitsocial account.
+- [README](${doc("README.md")}): How to run the prototype, create and share repositories, explore and star projects, choose services and sign in with a Bitsocial account.
+- [Product plan](${doc("docs/product-plan.md")}): What works today, the order of work and the launch criteria.
+- [Launch notes](${doc("docs/launch.md")}): What is missing, similar projects and answers to common questions.
+- [Discovery and providers](${doc("docs/discovery-and-providers.md")}): Stars, follows, feeds, search and CI through services anyone can replace.
 - [Architecture brief](${doc("architecture-brief.md")}): Project pages, identity, discussions, issues, CI and the prototype's scope.
 - [Radicle research](${doc("radicle-research.md")}): Radicle's peer-to-peer design, Collaborative Objects, CI broker and the social layer it lacks.
 - [Master plan context](${doc("master-plan-context.md")}): The Bitsocial master plan phases and protocol pieces GitCommons depends on.
