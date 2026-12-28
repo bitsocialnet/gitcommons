@@ -477,7 +477,11 @@ async function interruptions() {
   );
   const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
   const logIn = page.getByRole("button", { name: "Log in" });
-  await page.goto(url + "#/bitsocialnet/5chan/edit/README.md");
+  // A plain build has only GitCommons, which takes no patches through discussions.
+  await page.locator(".directory").waitFor();
+  const discussed = await page.locator('.repo-title a[href="#/bitsocialnet/5chan/files"]').count();
+  const project = discussed ? "5chan" : "gitcommons";
+  await page.goto(url + "#/bitsocialnet/" + project + "/edit/README.md");
   const editor = page.getByLabel("File contents");
   await editor.fill("# Written before the connection dropped\n");
   await context.setOffline(true);
@@ -493,9 +497,9 @@ async function interruptions() {
   await click(page, "Download or share manually");
   await page.getByRole("link", { name: "Download patch" }).waitFor();
   const posting = page.getByText(/The form for posting this patch could not load/);
-  await posting.waitFor();
+  if (discussed) await posting.waitFor();
   await context.setOffline(false);
-  await posting.getByRole("button", { name: "Try again" }).click();
+  if (discussed) await posting.getByRole("button", { name: "Try again" }).click();
   await posting.waitFor({ state: "detached" });
   await logIn.click();
   await page.locator("dialog.sign-in[open]").waitFor();

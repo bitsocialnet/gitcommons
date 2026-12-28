@@ -22,7 +22,7 @@ Choose **Patches → Connect inbox** on the publishing device. That project cont
 Public inboxes follow the GitHub repository and branch across catalog refreshes. Anyone can read them. The temporary key used to sign downloads cannot establish maintainer identity.
 
 1. In an unconfigured build, open the public project's **Patches** tab. Expand **Set up a review fork** and create the fork. This verifies a complete copy of the public Git bundle and creates an independent signing key in this browser. The name defaults to `review/<project>`.
-2. Expand **Your review fork** and choose **Back up your publisher key**. Keep the encrypted backup and passphrase separate. If you later move to a different installation, use **Restore signing key** on that installation.
+2. Expand **Your review fork** and choose **Back up your publisher key**. Keep the encrypted backup and passphrase separate. If you later move to a different installation, use **Restore signing key** on that installation. A restored key can review here like the original. The exception is a key from a repository created before backups existed: only the browser that created it can review a public project.
 3. The site operator verifies the public fingerprint with the intended maintainer. Copy the JSON shown under **Your review fork** into the `GITCOMMONS_MAINTAINERS` build setting. Only the 64-character public key belongs there. Never include a backup, a passphrase, a seeder file or an invite. The following example uses the GitCommons pilot. Replace the placeholder with the actual public key.
 
 ```sh

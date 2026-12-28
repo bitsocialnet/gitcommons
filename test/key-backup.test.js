@@ -6,6 +6,7 @@ import { createRepository } from "../src/git/create.ts";
 import { descriptor, verify, signBranch, checkOwner } from "../src/git/identity.ts";
 import { invitePath, parseInvite } from "../src/git/transfer.ts";
 import { checkedBundle, seedFile, readSeed } from "../src/git/sync.ts";
+import { decide, publicTarget, readMessage } from "../src/inbox/messages.ts";
 
 const password = randomBytes(30).toString("hex");
 async function fixture() {
@@ -61,6 +62,27 @@ test("an encrypted offline backup retains the exact signer, branch and discovery
   const wrong = await fixture();
   await assert.rejects(createBackup(s, s.privateKey, wrong.vault, password), /signature/);
   await assert.rejects(createBackup(s, wrong.privateKey, undefined, password), /signature/);
+});
+test("a restored maintainer key can review a public project", async () => {
+  const s = await fixture();
+  const target = publicTarget("bitsocialnet/gitcommons", s.origin.branch, s.origin.publicKey);
+  const patch = "a".repeat(64);
+  const restore = async (vault) =>
+    (await openBackup(await createBackup(s, s.privateKey, vault, password), password)).owner;
+  const { privateKey, vault } = await restore(s.vault);
+  for (const commit of [s.origin.head, ""]) {
+    const review = [patch, "Thanks", commit, vault.certificate];
+    const decision = await decide(target, s.origin, privateKey, ...review);
+    assert.equal(decision.kind, commit ? "accept" : "changes");
+    assert.deepEqual(await readMessage(target, JSON.stringify(decision)), decision);
+  }
+  // A key from before backups needs a certificate that only holders of the room secret can check.
+  const old = await restore(undefined);
+  await assert.rejects(
+    async () =>
+      decide(target, s.origin, old.privateKey, patch, "Thanks", "", old.vault.certificate),
+    /browser that created the repository/,
+  );
 });
 test("a non-exportable legacy owner authorizes only its own repository and a verified recovery signer", async () => {
   const s = await fixture();
