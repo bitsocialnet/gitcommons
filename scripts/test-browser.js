@@ -602,9 +602,11 @@ async function suite() {
   );
 }
 try {
-  await reviewTests({
-    client, click, url, replicate, dir, daemon, stop, inspect, local, backupKey, recover, browser,
-  });
+  // Both halves are independent, so they can run side by side in two processes.
+  if (!process.argv.includes("--skip-reviews"))
+    await reviewTests({
+      client, click, url, replicate, dir, daemon, stop, inspect, local, backupKey, recover, browser,
+    });
   assert.deepEqual(errors, []);
   if (!process.argv.includes("--reviews-only")) await suite();
 } finally {

@@ -87,10 +87,17 @@
       let theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       try { theme = localStorage.getItem("gitcommons.theme") || theme; } catch {}
       document.documentElement.dataset.theme = theme === "dark" ? "dark" : "light";
-      // The static home page below is for crawlers and the first paint; keep it off other routes.
+      // The static home page below is for readers without JavaScript; keep it off other routes.
       if (/^#\/./.test(location.hash)) document.documentElement.dataset.route = "";
+      // Hide it while the app starts, and show it after all if the app is slow or never starts.
+      document.documentElement.dataset.starting = "";
+      setTimeout(() => delete document.documentElement.dataset.starting, 2000 - performance.now());
     </script>
-    <style>[data-route] [data-prerender] { display: none; }</style>
+    <style>
+      [data-route] [data-prerender] { display: none; }
+      /* Keeps the page's height, so a refresh still restores the scroll position. */
+      [data-starting] [data-prerender] { visibility: hidden; }
+    </style>
   </head>
   <body>
     <!-- Static copy of the home page for crawlers and link readers that do not run JavaScript.

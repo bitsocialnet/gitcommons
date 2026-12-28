@@ -77,7 +77,7 @@ pre {
 }
 .mast > div,
 .workspace,
-footer {
+.site-footer {
   width: min(1140px, calc(100% - 64px));
   margin: auto;
 }
@@ -470,18 +470,26 @@ aside .notice {
   padding: 4px 8px;
   border: 1px solid var(--line);
 }
-footer {
+.site-footer {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   justify-content: space-between;
   padding: 20px 0 30px;
   border-top: 1px solid var(--line);
   font-size: 0.8rem;
   color: var(--muted);
 }
-footer a {
+.site-footer a {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+}
+.site-footer button {
+  padding: 0;
+}
+.site-footer button:hover {
+  text-decoration: underline;
 }
 dialog {
   width: min(440px, calc(100% - 32px));
@@ -532,7 +540,7 @@ dialog h3 {
 @media (max-width: 760px) {
   .mast > div,
   .workspace,
-  footer {
+  .site-footer {
     width: calc(100% - 32px);
   }
   .mast > div {
