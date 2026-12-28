@@ -160,7 +160,7 @@ export function Markdown({
     const controller = new AbortController();
     const urls: string[] = [];
     let active = true;
-    for (const img of article.current.querySelectorAll<HTMLImageElement>("img[data-oid]")) {
+    const show = (img: HTMLImageElement) => {
       void localBlob(repo, img.dataset.oid, controller.signal)
         .then((file) => {
           if (!active) return;
@@ -179,9 +179,23 @@ export function Markdown({
           img.src = url;
         })
         .catch(() => img.removeAttribute("src"));
-    }
+    };
+    // Screenshots are often most of a README. Read each one from Git when it is about to be seen.
+    const near = new IntersectionObserver(
+      (seen) => {
+        for (const { isIntersecting, target } of seen) {
+          if (!isIntersecting) continue;
+          near.unobserve(target);
+          show(target as HTMLImageElement);
+        }
+      },
+      { rootMargin: "800px 0px" },
+    );
+    for (const img of article.current.querySelectorAll<HTMLImageElement>("img[data-oid]"))
+      near.observe(img);
     return () => {
       active = false;
+      near.disconnect();
       controller.abort();
       for (const url of urls) URL.revokeObjectURL(url);
     };
