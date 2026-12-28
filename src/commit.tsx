@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { createTwoFilesPatch } from "diff";
 import { Diff } from "./collaboration.tsx";
+import { changedFiles } from "./paths.ts";
 import { commitHref, mirrorHref } from "./project.ts";
 import { Notice, useResource } from "./resource.tsx";
 import { fileAt, loadHistory } from "./snapshot.ts";
@@ -70,13 +71,7 @@ export function CommitPage({ repo, head, sha }: { repo: string; head: string; sh
   const result = useResource(loadHistory, JSON.stringify([repo, head, sha, "", 1]));
   const commit = result.data?.commits[0];
   if (!commit || result.error) return <Notice resource={result} loading="Reading commit…" />;
-  const paths = new Set(commit.changes[parent]);
-  // Changes include parent directory IDs for path history.
-  for (const name of commit.changes[parent]) {
-    const cut = name.lastIndexOf("/");
-    if (cut >= 0) paths.delete(name.slice(0, cut));
-  }
-  const files = [...paths].sort();
+  const files = changedFiles(commit, commit.changes[parent]);
   const base = commit.parents[parent];
   return (
     <article className="commit-view">

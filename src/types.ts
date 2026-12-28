@@ -37,6 +37,8 @@ export type Commit = {
   parents: string[];
   changes: string[][];
   deleted: string[];
+  /** Paths that were a file on one side of this commit and a directory on the other. */
+  replaced?: string[];
 };
 export type Revision = {
   oid: string;

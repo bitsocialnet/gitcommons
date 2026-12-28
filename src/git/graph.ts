@@ -131,6 +131,7 @@ export function inspectBundle(bytes: Uint8Array, progress?: (fraction: number) =
     const sha = queue.pop()!,
       commit = commits.get(sha)!;
     const deleted = new Set<string>();
+    const replaced = new Set<string>();
     for (const parent of commit.parents.length ? commit.parents : [undefined]) {
       const changed: string[] = [];
       function compare(a: string | undefined, b: string | undefined, path: string) {
@@ -149,6 +150,7 @@ export function inspectBundle(bytes: Uint8Array, progress?: (fraction: number) =
           check(file.length <= 4096);
           changed.push(file);
           if (!current) deleted.add(file);
+          else if (prev && (prev.type === "tree") !== (current.type === "tree")) replaced.add(file);
           compare(
             prev?.type === "tree" ? prev.oid : undefined,
             current?.type === "tree" ? current.oid : undefined,
@@ -165,6 +167,7 @@ export function inspectBundle(bytes: Uint8Array, progress?: (fraction: number) =
       }
     }
     commit.deleted = [...deleted];
+    if (replaced.size) commit.replaced = [...replaced];
     history.push(commit);
   }
   check(history.length === commits.size);

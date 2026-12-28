@@ -4,9 +4,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { exportSnapshot } from "../scripts/export-mirror.js";
 import { inspectBundle } from "../src/git/graph.ts";
 import { highlight, languageOf } from "../src/highlight.ts";
-import { matchPaths, pathsAt } from "../src/paths.ts";
+import { changedFiles, matchPaths, pathsAt } from "../src/paths.ts";
 
 test("file names come from history alone, through merges, deletions and renames", () => {
   const dir = mkdtempSync(join(tmpdir(), "gitcommons-paths-"));
@@ -60,6 +61,9 @@ test("file names come from history alone, through merges, deletions and renames"
     git("rm", "-q", "moved.txt");
     write("moved.txt/inner.md", "now a directory");
     commit("file to directory");
+    git("rm", "-q", "-r", "moved.txt");
+    write("moved.txt", "a file again");
+    commit("directory to file");
     git("bundle", "create", "-q", join(dir, "all.bundle"), "HEAD", "refs/heads/main");
     const { history } = inspectBundle(readFileSync(join(dir, "all.bundle")));
     for (const sha of git("rev-list", "HEAD").trim().split("\n"))
@@ -68,6 +72,33 @@ test("file names come from history alone, through merges, deletions and renames"
         git("ls-tree", "-r", "--name-only", sha).trim().split("\n").sort(),
         sha,
       );
+    // Both sides of a file and directory swap are listed, and ordinary directories are not.
+    for (const commit of history.slice(0, 2))
+      assert.deepEqual(changedFiles(commit), ["moved.txt", "moved.txt/inner.md"], commit.subject);
+    assert.deepEqual(changedFiles(history.at(-1)), [
+      "README.md",
+      "old/only.txt",
+      "src/b.ts",
+      "src/deep/a.ts",
+    ]);
+    // The published history says the same as the one read in the browser.
+    const head = git("rev-parse", "HEAD").trim();
+    const published = join(dir, ".git", "published");
+    exportSnapshot(dir, { head, defaultBranch: "main" }, published);
+    const facts = (commits) =>
+      commits.map(({ sha, changes, deleted, replaced = [] }) => [
+        sha,
+        changes.map((paths) => [...paths].sort()),
+        [...deleted].sort(),
+        replaced,
+      ]);
+    const bySha = (a, b) => a[0].localeCompare(b[0]);
+    assert.deepEqual(
+      facts(JSON.parse(readFileSync(join(published, "history", head + ".json"), "utf8"))).sort(
+        bySha,
+      ),
+      facts(history).sort(bySha),
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

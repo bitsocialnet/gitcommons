@@ -175,6 +175,7 @@ function writeSnapshot(repository, project, directory) {
     // Each parent comparison lets path history use Git's TREESAME merge simplification.
     const deletedPaths = new Set();
     const retainedPaths = new Set();
+    const replaced = new Set();
     const changes = (parentIds.length ? parentIds : [null]).map((parent) => {
       const records =
         parentIds.length > 1
@@ -183,16 +184,26 @@ function writeSnapshot(repository, project, directory) {
       const changed = new Set();
       for (let i = 0; i < records.length; i += 2) {
         const name = records[i + 1];
+        // A file replaced by a directory, or the reverse, is a deletion and an addition of one path.
+        if (changed.has(name)) replaced.add(name);
         changed.add(name);
         if (records[i] === "D") deletedPaths.add(name);
         else retainedPaths.add(name);
       }
       return [...changed];
     });
-    // Replacing a directory with a file can produce both a deletion and an addition at its path.
     const deleted = [...deletedPaths].filter((name) => !retainedPaths.has(name));
     json("commits/" + id, { tree: root });
-    commits.push({ sha: id, parents: parentIds, changes, deleted, author, date, subject });
+    commits.push({
+      sha: id,
+      parents: parentIds,
+      changes,
+      deleted,
+      ...(replaced.size && { replaced: [...replaced] }),
+      author,
+      date,
+      subject,
+    });
   }
   json("history/" + sha, commits);
   const { author, date, subject } = commits[0];

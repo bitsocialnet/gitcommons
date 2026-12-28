@@ -27,6 +27,17 @@ export function pathsAt(commits: Commit[], sha: string) {
   return paths.filter((path) => !directories.has(path)).sort();
 }
 
+/** Files a commit changed. History also mentions the directories above them, which are left out. */
+export function changedFiles(commit: Commit, changes = commit.changes.flat()) {
+  const files = new Set(changes);
+  for (const path of changes) {
+    const cut = path.lastIndexOf("/");
+    if (cut >= 0) files.delete(path.slice(0, cut));
+  }
+  for (const path of commit.replaced ?? []) if (changes.includes(path)) files.add(path);
+  return [...files].sort();
+}
+
 /** Paths that contain every word of the query. File name matches come first, then shorter paths. */
 export function matchPaths(paths: string[], query: string, limit = 50) {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
