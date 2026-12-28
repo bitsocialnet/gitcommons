@@ -111,7 +111,8 @@ test("installing skips online-only files, which are kept once something loads th
     caches: { open: async () => cache },
     fetch: async () => ({
       ok: true,
-      headers: new Headers({ "content-length": "10", "content-type": "text/javascript" }),
+      // Hosts leave out the length of compressed files.
+      headers: new Headers({ "content-type": "text/javascript" }),
       clone: () => ({}),
     }),
   });

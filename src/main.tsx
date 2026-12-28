@@ -48,6 +48,7 @@ import {
   parseRoute,
   seeditUrl,
 } from "./project.ts";
+import { later } from "./later.tsx";
 import { Notice, useResource } from "./resource.tsx";
 import { resume, useSession } from "./git/pins.ts";
 import { remember, snapshotKey } from "./git/library.ts";
@@ -68,12 +69,13 @@ import { InboxLink, Activity } from "./inbox/activity.tsx";
 import "./style.css";
 import "./inbox/inbox.css";
 
-const Profile = React.lazy(() => import("./accounts/profile.tsx").then((m) => ({ default: m.Profile })));
-const PeerPage = React.lazy(() => import("./git/peer-page.tsx"));
-const Explore = React.lazy(() => import("./explore.tsx").then((m) => ({ default: m.Explore })));
-const Starred = React.lazy(() => import("./starred.tsx").then((m) => ({ default: m.Starred })));
-const RadicleFind = React.lazy(() => import("./radicle/page.tsx").then((m) => ({ default: m.RadicleFind })));
-const RadicleRepo = React.lazy(() => import("./radicle/page.tsx").then((m) => ({ default: m.RadicleRepo })));
+const Profile = later(() => import("./accounts/profile.tsx").then((m) => m.Profile), "This profile");
+const PeerPage = later(() => import("./git/peer-page.tsx").then((m) => m.default), "The Git tools");
+const Explore = later(() => import("./explore.tsx").then((m) => m.Explore), "Explore");
+const Starred = later(() => import("./starred.tsx").then((m) => m.Starred), "Your starred repositories");
+const radicle = () => import("./radicle/page.tsx");
+const RadicleFind = later(() => radicle().then((m) => m.RadicleFind), "This page");
+const RadicleRepo = later(() => radicle().then((m) => m.RadicleRepo), "This repository");
 const projectHref = (repo: string, tab = hasProject(repo) ? "files" : "discussions") =>
   "#/" + repo + "/" + tab;
 function displayName(name: string) {
@@ -711,11 +713,12 @@ function Project({ route }: { route: Route }) {
     );
   return hasProject(route.repo) ? <LocalProject route={route} /> : <RemoteProject route={route} />;
 }
-const PROJECT_TAB = /^(?:files|history|commit|issues|patches|readme|discussions)$/;
+const PROJECT_TAB = /^(?:files|history|commit|edit|issues|patches|readme|discussions)$/;
 /**
  * Peer tools share prefixes with project links (#/<owner>/<name>/<tab>), so owners named receive,
  * import, seed or backup stay reachable: an invite body is never a tab name, and a tab name is read as a
- * repository to share only when that repository is saved here.
+ * repository to share only when that repository is saved here. GitHub repositories can be named after a
+ * tab, so an import link gives way only to a project that exists.
  */
 function isPeerPage(hash: string) {
   if (["#/new", "#/import", "#/join", "#/recover"].includes(hash)) return true;
@@ -723,12 +726,15 @@ function isPeerPage(hash: string) {
   const [, mode, second, third, ...rest] = hash.split("/");
   if (mode === "receive") return hash.startsWith("#/receive/") && !PROJECT_TAB.test(third ?? "");
   if (mode === "import")
-    return Boolean(second && third && !rest.length && !PROJECT_TAB.test(third));
+    return Boolean(
+      second && third && !rest.length && !(PROJECT_TAB.test(third) && hasProject("import/" + second)),
+    );
   if (mode !== "seed" && mode !== "backup") return false;
   return Boolean(
     second && third && !rest.length && (replicas.has(second + "/" + third) || !PROJECT_TAB.test(third)),
   );
 }
+const opening = <p className="notice">Opening…</p>;
 function App() {
   const [hash, setHash] = useState(location.hash);
   const home = ["", "#", "#/"].includes(hash);
@@ -811,37 +817,33 @@ function App() {
       )}
       {peerPage ? (
         <ReaderBoundary key={hash}>
-          <React.Suspense fallback={<p className="notice">Opening Git tools…</p>}>
-            <PeerPage hash={hash} />
-          </React.Suspense>
+          <PeerPage hash={hash} loading={<p className="notice">Opening Git tools…</p>} />
         </ReaderBoundary>
       ) : home ? (
         <Home open={openRepository} />
       ) : hash === "#/explore" || hash === "#/starred" ? (
         <ReaderBoundary key={hash}>
-          <React.Suspense fallback={<p className="notice">Opening…</p>}>
-            {hash === "#/explore" ? <Explore /> : <Starred />}
-          </React.Suspense>
+          {hash === "#/explore" ? <Explore loading={opening} /> : <Starred loading={opening} />}
         </ReaderBoundary>
       ) : hash === "#/inbox" ? (
         <Activity />
       ) : profile ? (
         <ReaderBoundary key={hash}>
-          <React.Suspense fallback={<p className="notice">Opening profile…</p>}>
-            <Profile address={profile} />
-          </React.Suspense>
+          <Profile address={profile} loading={opening} />
         </ReaderBoundary>
       ) : rad ? (
         <ReaderBoundary key={rad.kind === "repo" ? rad.seed + rad.rid : hash}>
-          <React.Suspense fallback={<p className="notice">Opening Radicle…</p>}>
-            {rad.kind === "repo" ? (
-              <RadicleRepo route={rad} />
-            ) : rad.kind === "find" ? (
-              <RadicleFind rid={rad.rid} />
-            ) : (
-              <Explore key={hash} seed={/^#\/rad\/?$/.test(hash) ? undefined : rad.seed} />
-            )}
-          </React.Suspense>
+          {rad.kind === "repo" ? (
+            <RadicleRepo route={rad} loading={opening} />
+          ) : rad.kind === "find" ? (
+            <RadicleFind rid={rad.rid} loading={opening} />
+          ) : (
+            <Explore
+              key={hash}
+              seed={/^#\/rad\/?$/.test(hash) ? undefined : rad.seed}
+              loading={opening}
+            />
+          )}
         </ReaderBoundary>
       ) : route ? (
         <Project
@@ -864,7 +866,9 @@ function App() {
         </a>
       </footer>
       <OpenRepo dialog={dialog} />
-      <SignInHost />
+      <ReaderBoundary>
+        <SignInHost />
+      </ReaderBoundary>
     </>
   );
 }

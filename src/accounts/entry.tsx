@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
-import { UserRound } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { UserRound, X } from "lucide-react";
+import { later, LoadFailed } from "../later.tsx";
 import { getForgeRpcUrl } from "./host.ts";
 
 /**
@@ -23,8 +24,42 @@ export const closeSignIn = () => {
 };
 
 const loadDialog = () => import("./sign-in.tsx");
-const SignInDialog = lazy(() => loadDialog().then((m) => ({ default: m.SignInDialog })));
-const AccountMenu = lazy(() => loadDialog().then((m) => ({ default: m.AccountMenu })));
+const SignInDialog = later(() => loadDialog().then((m) => m.SignInDialog), "The account form");
+const AccountMenu = later(() => loadDialog().then((m) => m.AccountMenu), "Your account");
+
+/** Stands in for the dialog when its code cannot be downloaded, such as without a connection. */
+function SignInFailed({ retry }: { retry: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    const previous = document.activeElement;
+    element?.showModal();
+    return () => {
+      element?.close();
+      // React has already removed the dialog, so the browser no longer returns focus by itself.
+      if (previous instanceof HTMLElement) previous.focus();
+    };
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className="sign-in"
+      aria-labelledby="sign-in-failed"
+      onCancel={(event) => {
+        event.preventDefault();
+        closeSignIn();
+      }}
+    >
+      <div className="dialog-title">
+        <h2 id="sign-in-failed">Log in</h2>
+        <button className="icon" aria-label="Close" onClick={closeSignIn}>
+          <X size={20} />
+        </button>
+      </div>
+      <LoadFailed what="The account form" retry={retry} />
+    </dialog>
+  );
+}
 
 export function SignInHost() {
   const current = useSyncExternalStore(
@@ -35,9 +70,7 @@ export function SignInHost() {
     () => mode,
   );
   return current ? (
-    <Suspense fallback={null}>
-      <SignInDialog key={current} mode={current} />
-    </Suspense>
+    <SignInDialog key={current} mode={current} failed={(retry) => <SignInFailed retry={retry} />} />
   ) : null;
 }
 
@@ -78,6 +111,7 @@ function LogIn() {
 /** Header control: log in and sign up, or the signed-in account's menu. */
 export function AccountButton() {
   const [load, setLoad] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
   const signing = useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
@@ -96,11 +130,11 @@ export function AccountButton() {
   useEffect(() => {
     if (signing) setLoad(true);
   }, [signing]);
-  return load ? (
-    <Suspense fallback={<LogIn />}>
-      <AccountMenu signedOut={<LogIn />} />
-    </Suspense>
-  ) : (
-    <LogIn />
+  // The button stays in place while the menu loads, so focus returns to it when the dialog closes.
+  return (
+    <>
+      {!signedIn && <LogIn />}
+      {load && <AccountMenu onSignedIn={setSignedIn} failed={() => null} />}
+    </>
   );
 }

@@ -1,4 +1,4 @@
-import { useRef, lazy, Suspense, useState, useEffect, type ReactNode } from "react";
+import { useRef, useState, useEffect, type ReactNode } from "react";
 import { Download, PencilLine, Link2 } from "lucide-react";
 import {
   hasProject,
@@ -19,6 +19,8 @@ import {
 } from "./patch.ts";
 import { getReplica, snapshotKey } from "./git/library.ts";
 import { loadFiles } from "./snapshot.ts";
+import { draftKey, otherDraft, readDraft, type Draft } from "./drafts.ts";
+import { later } from "./later.tsx";
 import { Notice, useResource } from "./resource.tsx";
 import { Code } from "./code.tsx";
 import { PatchDiff } from "./inbox/diff.tsx";
@@ -26,7 +28,10 @@ import { forProject } from "./inbox/target.ts";
 import { SubmitPatch } from "./inbox/submit.tsx";
 import type { Submission } from "./inbox/messages.ts";
 
-const Composer = lazy(() => import("./composer.tsx"));
+const Composer = later(
+  () => import("./composer.tsx").then((m) => m.default),
+  "The form for posting this patch",
+);
 type Proposal = { edit: Edit; diff: string };
 function LocalCommit({ edit }: { edit: Edit }) {
   const [progress, setProgress] = useState<number>();
@@ -259,24 +264,23 @@ export function Preview({
       )}
       {author &&
         (community && hash && hash.length < 8000 ? (
-          <Suspense fallback={<p>Loading discussion tools…</p>}>
-            <Composer
-              repo={edit.repo}
-              address={community}
-              patch={{
-                title: "[Patch] " + edit.title,
-                content:
-                  "Proposed change to " +
-                  edit.repo +
-                  " · " +
-                  edit.path +
-                  " at " +
-                  edit.sha +
-                  "\n\n" +
-                  hash,
-              }}
-            />
-          </Suspense>
+          <Composer
+            loading={<p>Loading discussion tools…</p>}
+            repo={edit.repo}
+            address={community}
+            patch={{
+              title: "[Patch] " + edit.title,
+              content:
+                "Proposed change to " +
+                edit.repo +
+                " · " +
+                edit.path +
+                " at " +
+                edit.sha +
+                "\n\n" +
+                hash,
+            }}
+          />
         ) : !inbox ? (
           <p>
             {!community
@@ -304,23 +308,7 @@ export function Review({ repo, token }: { repo: string; token: string }) {
     <Notice resource={result} loading="Checking the original Git blob…" />
   );
 }
-type Draft = { title: string; body: string };
-function saved(key: string) {
-  try {
-    const draft = JSON.parse(localStorage.getItem(key) || "null");
-    if (typeof draft?.title === "string" && typeof draft.body === "string") return draft as Draft;
-  } catch {
-    /* Storage may be disabled. */
-  }
-}
-export function EditableFile({
-  base,
-  before,
-  community,
-  previous,
-  open = false,
-  children,
-}: {
+type Editable = {
   base: Base;
   before: string;
   community?: string;
@@ -329,10 +317,74 @@ export function EditableFile({
   open?: boolean;
   /** A rendered view of the file, shown first with a switch to its source. */
   children?: ReactNode;
-}) {
+};
+/** A file someone can edit, along with any draft of it that started from another commit. */
+export function EditableFile(props: Editable) {
+  const { base, previous, open } = props;
+  const [other, setOther] = useState(() => otherDraft(base, previous?.id));
+  // An edit link should bring back unfinished work rather than hide it.
+  const [resumed, setResumed] = useState(
+    () => !!open && !!other && !readDraft(draftKey(base, previous?.id)),
+  );
+  const notice = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (resumed) notice.current?.scrollIntoView();
+  }, [resumed]);
+  const version = other && (
+    <a href={mirrorHref(other.repo, "files", other.sha, other.path)}>{other.sha.slice(0, 8)}</a>
+  );
+  if (other && resumed)
+    return (
+      <>
+        <p className="notice" ref={notice}>
+          Your draft started from commit {version}, and this file has changed since. Your patch will
+          be based on that commit.{" "}
+          <button onClick={() => setResumed(false)}>Use the version on this page</button>
+        </p>
+        <DraftAt
+          {...props}
+          base={other}
+          closed={() => {
+            setOther(otherDraft(base, previous?.id));
+            setResumed(false);
+          }}
+        />
+      </>
+    );
+  return (
+    <>
+      {other && (
+        <p className="notice">
+          You have an unfinished draft of this file from commit {version}.{" "}
+          <button onClick={() => setResumed(true)}>Continue it</button>
+        </p>
+      )}
+      <Editor {...props} />
+    </>
+  );
+}
+function DraftAt(props: Editable & { closed: () => void }) {
+  const { repo, sha, path, oid } = props.base;
+  const result = useResource(loadFiles, JSON.stringify([repo, sha, path]));
+  const file = result.data;
+  if (!file || result.error)
+    return <Notice resource={result} loading="Reading the version your draft started from…" />;
+  if (!editable(file, path) || file.oid !== oid)
+    return <p className="notice">The version your draft started from is no longer available.</p>;
+  return <Editor {...props} before={file.text} open />;
+}
+function Editor({
+  base,
+  before,
+  community,
+  previous,
+  open = false,
+  children,
+  closed,
+}: Editable & { closed?: () => void }) {
   const [code, setCode] = useState(false);
-  const key = "gitcommons.draft:" + JSON.stringify(base) + (previous ? ":" + previous.id : "");
-  const [draft, setDraft] = useState(() => saved(key));
+  const key = draftKey(base, previous?.id);
+  const [draft, setDraft] = useState(() => readDraft(key));
   const [editing, setEditing] = useState(open);
   const [preview, setPreview] = useState<Proposal>();
   const [storageError, setStorageError] = useState(false);
@@ -343,8 +395,8 @@ export function EditableFile({
   const editor = useRef<HTMLElement>(null);
   // An edit link is about the file, so skip past the project heading.
   useEffect(() => {
-    if (open) editor.current?.scrollIntoView();
-  }, [open]);
+    if (open && !closed) editor.current?.scrollIntoView();
+  }, [open, closed]);
   const original = before.replaceAll("\r\n", "\n");
   const prior = previous?.edit;
   const proposed =
@@ -368,6 +420,10 @@ export function EditableFile({
     } catch {
       setStorageError(true);
     }
+  }
+  function leave() {
+    setEditing(false);
+    closed?.();
   }
   async function propose() {
     const id = ++request.current;
@@ -428,7 +484,7 @@ export function EditableFile({
           previous={previous}
           submitted={() => {
             // A different tab may have continued editing since this preview.
-            if (JSON.stringify(saved(key)) === JSON.stringify(draft)) update();
+            if (JSON.stringify(readDraft(key)) === JSON.stringify(draft)) update();
           }}
         />
       </>
@@ -476,7 +532,7 @@ export function EditableFile({
         >
           Preview changes
         </button>
-        <button className="subtle" onClick={() => setEditing(false)}>
+        <button className="subtle" onClick={leave}>
           Close
         </button>
         {draft && (
@@ -487,7 +543,7 @@ export function EditableFile({
                 setBusy(false);
                 setPreview(undefined);
                 update();
-                setEditing(false);
+                leave();
               }
             }}
           >

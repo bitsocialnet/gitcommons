@@ -61,12 +61,13 @@ self.addEventListener("fetch", (event) => {
       const hit = await cache.match(url.href);
       if (hit) return hit;
       const response = await fetch(request);
+      // Compressed responses often have no length. The app's own files are known, so only a
+      // mirror's files need the limit.
       const size = Number(response.headers.get("content-length"));
       if (
         response.ok &&
         !response.redirected &&
-        size > 0 &&
-        size <= 4194304 &&
+        (shell.has(url.href) || (size > 0 && size <= 4194304)) &&
         !response.headers.get("content-type")?.includes("text/html")
       ) {
         try {

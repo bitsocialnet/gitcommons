@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useAccount } from "@bitsocial/bitsocial-react-hooks";
 import { ChevronDown, KeyRound, LogOut, UserRound, X } from "lucide-react";
 import { discoverAccountService, getForgeAccountErrorCode } from "./bsip26.ts";
@@ -349,7 +349,7 @@ export function SignInDialog({ mode }: { mode: SignInMode }) {
 }
 
 /** The signed-in account's menu, or `signedOut` for a browser without a session. */
-export function AccountMenu({ signedOut }: { signedOut: ReactNode }) {
+export function AccountMenu({ onSignedIn }: { onSignedIn: (signedIn: boolean) => void }) {
   const account = useAccount();
   const menu = useRef<HTMLDetailsElement>(null);
   const known = Boolean(account);
@@ -357,7 +357,12 @@ export function AccountMenu({ signedOut }: { signedOut: ReactNode }) {
   useEffect(() => {
     if (known) rememberSession(signedIn);
   }, [known, signedIn]);
-  if (!signedIn) return signedOut;
+  useLayoutEffect(() => {
+    onSignedIn(signedIn);
+    // Without this, a failure in this menu would leave no way to log in.
+    return () => onSignedIn(false);
+  }, [signedIn, onSignedIn]);
+  if (!signedIn) return null;
   const name: string = account?.author?.displayName?.trim() || account?.author?.shortAddress || "Account";
   const { signedIn: session } = readForgeHosting(account);
   const close = () => menu.current?.removeAttribute("open");
