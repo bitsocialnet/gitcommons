@@ -2,11 +2,11 @@
 // No publisher page is open while they do. Runs as part of test-browser.js.
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { delimiter, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
-import { cloneUrl, hostRoute, publish, readBranch } from "../src/git/host.ts";
+import { cloneUrl, hostRoute, publish, readBranch, readHosted } from "../src/git/host.ts";
 import { readSeed } from "../src/git/sync.ts";
 import { invitePath } from "../src/git/transfer.ts";
 
@@ -134,6 +134,41 @@ export async function hostTests({ browser, client, click, url, dir, local, proce
   const next = await git("rev-parse", "HEAD");
   await git("switch", "-q", "main");
   await git("push", "-q", remote, "topic/next", "v1.0");
+  // Saving a public project offline uses the same worker. No public project has tags yet.
+  {
+    const offline = await visitor("");
+    const origin = await readBranch(target);
+    const { bundle } = await readHosted(target, origin);
+    const commits = await offline.evaluate(
+      ({ file, origin, bytes }) =>
+        new Promise((resolve, reject) => {
+          const worker = new Worker("/assets/" + file, { type: "module" });
+          worker.onerror = () => reject(new Error("The worker did not start."));
+          worker.onmessage = ({ data }) => {
+            if (data.error) reject(new Error(data.error));
+            if (data.project) resolve(data.project.snapshot.count);
+          };
+          const bundle = new Blob([new Uint8Array(bytes)]);
+          worker.postMessage({ repo: origin.repo, snapshot: origin, bundle });
+        }),
+      {
+        file: (await readdir("dist/assets")).find((name) => /^worker-.*\.js$/.test(name)),
+        origin,
+        bytes: [...new Uint8Array(await bundle.arrayBuffer())],
+      },
+    );
+    assert.equal(commits, 2, "only the default branch counts");
+    await offline.goto(url + "#/alice/grove");
+    await offline.reload();
+    await offline.getByText("Saved offline").first().waitFor();
+    const saved = offline.getByLabel("Branch or tag", { exact: true });
+    assert.deepEqual(await saved.locator("option").allTextContents(), ["main", "topic/next", "v1.0"]);
+    await offline.goto(url + "#/alice/grove/files/" + next + "/docs/next.md");
+    await offline.locator("article").filter({ hasText: "Only on the branch." }).waitFor();
+    await offline.waitForTimeout(300);
+    assert.equal(await button(offline, "Edit file").count(), 0);
+    await offline.context().close();
+  }
   const switching = await visitor(hostRoute(target));
   await fetchFrom(switching, target, second);
   const picker = switching.getByLabel("Branch or tag", { exact: true });

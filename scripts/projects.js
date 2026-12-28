@@ -150,7 +150,7 @@ export async function writeProject(repo, repository, head, dest, previous, previ
             })
           ).origin;
     const { history, index, roots, images, config } = graph;
-    const { author, subject, date } = history[0];
+    const { author, subject, date } = graph.latest;
     const root = roots.get(head);
     const path = join(dest, hash);
     mkdirSync(path, { recursive: true });
@@ -164,7 +164,7 @@ export async function writeProject(repo, repository, head, dest, previous, previ
       config,
       // One content URL may be shared by independent builds. The current
       // catalog supplies the signed peer descriptor separately.
-      snapshot: { count: history.length, root, entries },
+      snapshot: { count: graph.count, root, entries },
     });
     // The offset table is only needed below the root. A reader fetches the
     // compressed records of the selected object and its delta bases on demand.

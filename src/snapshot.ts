@@ -160,7 +160,8 @@ export async function loadHistory(key: string, signal: AbortSignal) {
 /** Whether a commit is in the history of the default branch, where patches go. */
 export async function loadOnBranch(key: string, signal: AbortSignal) {
   const [repo, head, sha] = JSON.parse(key);
-  if (sha === head || !replicas.get(repo)?.refs) return true;
+  const { refs } = replicas.get(repo) ?? savedSnapshots.get(repo) ?? {};
+  if (sha === head || !refs) return true;
   const commits: Commit[] = await json(repo, "history/" + head, signal);
   return reaches(new Map(commits.map((commit) => [commit.sha, commit])), head, sha);
 }

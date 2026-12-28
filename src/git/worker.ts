@@ -38,10 +38,11 @@ self.onmessage = async ({
       const project: Mirror = {
         name: repo.split("/")[1],
         defaultBranch: graph.branch,
+        ...(origin.refs && { refs: graph.refs }),
         images,
         config,
         head: latest,
-        snapshot: { origin, count: history.length, root, entries },
+        snapshot: { origin, count: graph.count, root, entries },
       };
       await storeVerified(bytes, (bundle) =>
         saveSnapshot({ bundle, project, history, index, roots }),
