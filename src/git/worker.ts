@@ -1,24 +1,54 @@
-import { save, state, type Origin } from "./library.ts";
-import { check } from "./pack.ts";
+import { save, saveSnapshot, state, storeVerified, type Origin } from "./library.ts";
+import { check, readObject } from "./pack.ts";
 import { signBranch, compatible, verify, checkOwner, type Owner } from "./identity.ts";
 import { checkedBundle, checkAdvance, preservesRecords } from "./sync.ts";
-import { repackUpdate } from "./create.ts";
+import { commitEdit, repackUpdate } from "./create.ts";
+import type { Acceptance } from "./import.ts";
+import { branchTarget, publicTarget, canReview, decide, readMessage } from "../inbox/messages.ts";
 import type { Mirror } from "../types.ts";
+import { parseTree } from "./graph.ts";
 
 self.onmessage = async ({
   data,
 }: {
   data: {
     repo: string;
-    bundle: Blob;
+    bundle?: Blob;
+    review?: Acceptance;
     invite?: Origin;
     anchor?: Origin;
     recovery?: Owner;
     create?: boolean;
+    snapshot?: Origin;
   };
 }) => {
   try {
-    const { repo, invite, anchor, recovery, create } = data;
+    const { repo, invite, anchor, recovery, create, review } = data;
+    if (data.snapshot) {
+      check(data.bundle);
+      const origin = await verify(data.snapshot);
+      check(origin.repo === repo, "Wrong public project.");
+      const { bytes, graph } = await checkedBundle(data.bundle, origin, (progress) =>
+        self.postMessage({ progress }),
+      );
+      const { history, index, roots, images, config } = graph;
+      const { sha, author, date, subject } = history[0];
+      const root = roots.get(sha)!;
+      const entries = parseTree(readObject(new Uint8Array(bytes), index, root), index);
+      const project: Mirror = {
+        name: repo.split("/")[1],
+        defaultBranch: graph.branch,
+        images,
+        config,
+        head: { sha, author, date, subject },
+        snapshot: { origin, count: history.length, root, entries },
+      };
+      await storeVerified(bytes, (bundle) =>
+        saveSnapshot({ bundle, project, history, index, roots }),
+      );
+      self.postMessage({ project });
+      return;
+    }
     const { copy, owner, vault } = await state(repo);
     // save() rejects the write if a copy appears after this read.
     check(!create || !copy, "This name is already in use on this device. Choose another.");
@@ -35,6 +65,25 @@ self.onmessage = async ({
       );
     }
     let bundle = data.bundle;
+    if (review) {
+      check(
+        copy && owner && current?.publisher && !invite && !recovery && !create && !bundle,
+        "Only this branch's publisher can accept patches.",
+      );
+      check(
+        current.signature === review.expected,
+        "The branch changed. Reload and review the patch again.",
+      );
+      const { target } = review;
+      const expected = target.origin
+        ? branchTarget(current)
+        : publicTarget(target.repo, target.branch);
+      check(target.id === expected.id && canReview(target, current), "Wrong patch destination.");
+      const patch = await readMessage(target, JSON.stringify(review.patch));
+      check(patch.kind === "patch", "Expected a signed patch.");
+      bundle = await commitEdit(copy, patch.edit, review.committer, patch);
+    }
+    check(bundle, "Missing Git bundle.");
     if (invite) {
       origin = await verify(invite);
       check(origin.repo === repo, "Invite names another repository.");
@@ -115,9 +164,22 @@ self.onmessage = async ({
       replica: { ...origin, publisher: Boolean(owner || signingKey), count: history.length },
     };
     self.postMessage({ progress: 0.95 });
+    const decision =
+      review && owner
+        ? await decide(
+            review.target,
+            origin,
+            owner,
+            review.patch.id,
+            review.note,
+            head,
+            vault?.certificate,
+          )
+        : undefined;
     // Store the verified bytes, independent of the selected file and its metadata.
-    const saved = new Blob([bytes], { type: "application/octet-stream" });
-    await save(repo, { bundle: saved, index, roots, history, project }, copy, signingKey, newVault);
+    await storeVerified(bytes, (bundle) =>
+      save(repo, { bundle, index, roots, history, project }, copy, signingKey, newVault, decision),
+    );
     self.postMessage({ project });
   } catch (e) {
     self.postMessage({ error: e instanceof Error ? e.message : "Unable to save the Git bundle." });

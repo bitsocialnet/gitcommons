@@ -3,15 +3,12 @@ import {
   ArrowRight,
   Check,
   Fingerprint,
-  KeyRound,
   Minus,
   PackageOpen,
   RadioTower,
   ShieldCheck,
-  WifiOff,
 } from "lucide-react";
-import mark from "../design/logo/gitcommons-mark-on-light.svg";
-import darkMark from "../design/logo/gitcommons-mark-on-dark.svg";
+import { hasTranslations, mirrorHref } from "./project.ts";
 
 const layers = [
   {
@@ -39,14 +36,13 @@ export function Why() {
         <div className="l-copy">
           <h2 id="why-title">Git is already decentralized. GitHub isn’t.</h2>
           <p className="l-lead">
-            Every clone of a Git repository is a complete copy, so the code was never what kept
-            projects on GitHub. The lock-in is everything built around it: pull requests and issues,
-            profiles and stars, discussions, sponsors and CI.
+            A full Git clone takes your code and history with you. Your pull requests, issues,
+            discussions, stars, sponsors and CI stay on the platform.
           </p>
           <p className="l-lead">
-            GitCommons rebuilds each of those layers on open peer-to-peer networks, so no company
-            sits between a project and its community. Nobody can lock you out, sell your project or
-            change the rules under you.
+            In GitCommons you can submit a patch, review a revision and accept it as a Git
+            commit. Keep the branch available to peers or bring a Bitsocial discussion into
+            your project.
           </p>
         </div>
         <figure className="unbundle">
@@ -73,7 +69,7 @@ export function Why() {
                 </li>
               ))}
             </ul>
-            <figcaption>Each layer runs on an open network</figcaption>
+            <figcaption>The plan for an open forge</figcaption>
           </div>
         </figure>
       </div>
@@ -144,7 +140,7 @@ export function Halves() {
               <>
                 open any repository on public Radicle seeds with its files, history, issues, patches
                 and reviews, then copy it into GitCommons with its full history.{" "}
-                <a href="#/rad">Browse Radicle</a>.
+                <a href="#/explore">Explore Radicle</a>.
               </>
             }
           />
@@ -158,7 +154,6 @@ export function Halves() {
               "Communities that already run 5chan and Seedit with no central server",
               "One account for Seedit, GitCommons and every other Bitsocial app, backed by a key you can download",
               "Anti-spam challenges that each community chooses for itself",
-              "Public RPC, so people join from a browser or phone without running a server",
             ]}
             lacks="a code layer. Bitsocial is not built to store Git history."
             today={
@@ -171,14 +166,6 @@ export function Halves() {
             }
           />
         </div>
-        <div className="joined">
-          <img className="light-mark" src={mark} alt="" width="44" height="44" />
-          <img className="dark-mark" src={darkMark} alt="" width="44" height="44" />
-          <p>
-            <strong>Together they make a forge nobody owns:</strong> code that lasts as long as
-            anyone keeps a copy, and a community no platform can evict.
-          </p>
-        </div>
       </div>
     </section>
   );
@@ -187,7 +174,7 @@ export function Halves() {
 const steps = [
   {
     name: "Create",
-    text: "Start a repository in your browser, import an existing branch, or copy any Radicle repository with its full history. Commits are real Git objects saved on your device, and the browser generates your publishing key.",
+    text: "Start a repository in your browser, bring one from GitHub, or copy any Radicle repository. Every commit is a real Git object saved on your device.",
     link: ["#/new", "New repository"],
   },
   {
@@ -197,11 +184,11 @@ const steps = [
   },
   {
     name: "Contribute",
-    text: "Anyone can edit a file in the browser, preview the diff and send a patch, or fork the project under their own key.",
+    text: "Edit a file, preview the diff and submit a signed patch. Maintainers can request changes or accept it as a Git commit, and their reply comes back to you.",
   },
   {
     name: "Discuss",
-    text: "Questions, feedback and patch reviews go to the project’s Bitsocial community, readable in GitCommons or any Bitsocial client.",
+    text: "Talk in the project’s Bitsocial community, from GitCommons or any other Bitsocial client.",
     link: ["#/bitsocialnet/5chan/discussions", "See a live discussion"],
   },
 ];
@@ -211,7 +198,7 @@ export function Flow() {
     <section className="l-section flow" id="about" aria-labelledby="flow-title">
       <div className="wrap">
         <div className="l-copy">
-          <h2 id="flow-title">From first commit to first contributor, with no server in between.</h2>
+          <h2 id="flow-title">From first commit to first contributor.</h2>
           <p className="l-lead">
             GitCommons runs entirely in your browser. There is nothing to install, and you can start
             without an account.
@@ -227,6 +214,11 @@ export function Flow() {
                   {step.link[1]} <ArrowRight size={15} aria-hidden="true" />
                 </a>
               )}
+              {step.name === "Contribute" && hasTranslations("bitsocialnet/seedit") && (
+                <a href={mirrorHref("bitsocialnet/seedit", "patches")}>
+                  Translate Seedit <ArrowRight size={15} aria-hidden="true" />
+                </a>
+              )}
             </li>
           ))}
         </ol>
@@ -238,33 +230,23 @@ export function Flow() {
 const guarantees = [
   {
     icon: ShieldCheck,
-    title: "Signed history",
-    text: "Every update carries the publisher’s Ed25519 signature. Peers reject rollbacks, rewritten history and key changes before anything touches their copy.",
+    title: "Signed updates",
+    text: "Your browser checks the publisher’s signature and the Git history before it replaces your copy.",
   },
   {
     icon: Fingerprint,
     title: "Your key is your identity",
-    text: "Start without signing up. The optional Bitsocial account stores only an encrypted copy of your key, so the service cannot use it, and you can download the key and leave at any time.",
-  },
-  {
-    icon: KeyRound,
-    title: "Encrypted key backup",
-    text: "Save your publishing key as a passphrase-encrypted file (AES-256-GCM) and restore it on another device, even offline.",
+    text: "Start without signing up. Save your key as an encrypted file, or keep an encrypted copy with an optional account that you can leave at any time.",
   },
   {
     icon: RadioTower,
-    title: "Always-on seeders",
-    text: "Keep a repository reachable from an open tab, or run the headless seeder on any machine with one command. Anyone can seed.",
-  },
-  {
-    icon: WifiOff,
-    title: "Works offline",
-    text: "The app caches itself after your first visit. Repositories, drafts and keys stay in your browser.",
+    title: "Online without us",
+    text: "Share from an open tab, or run the headless seeder on any machine with one command. Anyone can seed.",
   },
   {
     icon: PackageOpen,
-    title: "Leave with everything",
-    text: "Download a Git bundle and git clone it anywhere, or download GitCommons itself and run your own copy.",
+    title: "Take your code with you",
+    text: "Save a project offline, or download it as a Git bundle and clone it with ordinary Git.",
   },
 ];
 
@@ -273,10 +255,10 @@ export function Guarantees() {
     <section className="l-section guarantees" id="trust" aria-labelledby="trust-title">
       <div className="wrap guarantees-grid">
         <div className="l-copy sticky">
-          <h2 id="trust-title">Built so you never depend on anyone, including us.</h2>
+          <h2 id="trust-title">Keep a copy you can use on your own.</h2>
           <p className="l-lead">
-            A forge is only independent if leaving costs nothing. Every guarantee below works today
-            in this prototype.
+            Your browser can hold the entire history of a branch. You choose when to share it and
+            where to keep a backup.
           </p>
         </div>
         <ul className="guarantee-list">
@@ -296,9 +278,9 @@ export function Guarantees() {
 }
 
 // One element, so the mobile comparison grid keeps the badge and its text beside the label.
-const Soon = ({ children, label = "Planned" }: { children: ReactNode; label?: string }) => (
+const Soon = ({ children }: { children: ReactNode }) => (
   <span>
-    <span className="soon">{label}</span> {children}
+    <span className="soon">Planned</span> {children}
   </span>
 );
 const rows: [string, ReactNode, ReactNode, ReactNode][] = [
@@ -325,7 +307,7 @@ const rows: [string, ReactNode, ReactNode, ReactNode][] = [
     "Patches and issues",
     "Pull requests and issues in GitHub’s database",
     "Signed Git objects",
-    "Browser patches, plus live Radicle issues and patches (read-only)",
+    "Signed patches and reviews in GitCommons. Read-only Radicle issues and patches.",
   ],
   [
     "Community space",
@@ -337,7 +319,7 @@ const rows: [string, ReactNode, ReactNode, ReactNode][] = [
     "Profiles and discovery",
     "Profiles, stars, Explore",
     "Node aliases only",
-    <Soon label="Beta">Bitsocial accounts and profile nodes</Soon>,
+    "Explore, private stars and an activity feed. Shared profiles are in beta.",
   ],
   ["CI", "GitHub Actions", "Self-hosted on your node", <Soon>Any competing runner service</Soon>],
   ["Funding", "GitHub Sponsors", "None built in", <Soon>Funded issues, Bitsocial tips and grants</Soon>],
@@ -394,33 +376,28 @@ const stages = [
   {
     when: "Now",
     title: "Working prototype",
-    text: "Repositories in the browser, peer-to-peer branches with signed updates, browser patches, Bitsocial discussions, headless seeders, and live browsing and cloning of any Radicle repository.",
+    text: "Read public projects and Radicle repositories, star them and follow their activity. Send a patch from the browser, review revisions and accept them as Git commits.",
   },
   {
     when: "Next",
-    title: "Developer profiles",
-    text: "Bitsocial accounts and profile nodes, shared with Seedit, are in beta. Next, profiles show your repositories, contributions and follows, served through public RPC or from your own machine.",
+    title: "Push with ordinary Git",
+    text: "An open source Git host that anyone can run, so git push and git clone work and a project stays online after you close the tab. The host never gets your publishing key.",
   },
   {
     when: "Then",
-    title: "Full collaboration on Radicle",
-    text: "Opening issues, commenting and sending patches to Radicle from the browser. A browser can sign Radicle’s objects but cannot reach its network directly, so this needs a bridge node or your own. Plus GitHub mirroring, so existing projects can join without migrating.",
+    title: "Stars and follows you can share",
+    text: "Publish signed stars from your profile, follow developers and see which projects they star. No central list decides what you find.",
   },
   {
     when: "Later",
-    title: "A market for CI",
-    text: "Competing CI runners over public RPC, with signed results, reproducible builds and policies such as “two independent runners must agree”.",
+    title: "Search, feeds and CI from any provider",
+    text: "Competing services that you pick in settings, with signed CI results and no default you cannot replace.",
   },
   {
     when: "Later",
-    title: "Funded issues and agent bounties",
-    text: "Anyone can fund an issue. The money waits in an escrow and goes to whoever writes the fix the maintainers merge, a person or an AI agent, with a refund if nothing lands in time. Signed merges decide the payout, not a platform.",
+    title: "Funded issues",
+    text: "Anyone can fund an issue. The money waits in an escrow for whoever writes the fix the maintainers merge, a person or an AI agent.",
     plan: "funded-issues.md",
-  },
-  {
-    when: "Later",
-    title: "Sponsors and grants",
-    text: "Tips and grants that fund maintainers, seeding and CI for the commons, on Bitsocial’s financial rails.",
   },
 ];
 
@@ -436,6 +413,11 @@ export function Roadmap() {
               Phase 5 of the Bitsocial master plan
             </a>
             . Each stage ships when the network underneath it is ready.
+          </p>
+          <p>
+            <a href="https://github.com/bitsocialnet/gitcommons/blob/master/docs/product-plan.md">
+              Read the full plan
+            </a>
           </p>
         </div>
         <ol className="timeline">
@@ -463,32 +445,32 @@ export function Roadmap() {
 
 const questions: [string, ReactNode][] = [
   [
-    "Do I need to run a server?",
-    "No. GitCommons is a static web app. Repositories live in your browser and travel directly between peers. A seeder is optional and only keeps a copy reachable while your browser is closed.",
-  ],
-  [
-    "What happens when I close the tab?",
-    "Your repositories stay saved in this browser. New peers can still fetch from anyone else who follows the project, in an open browser or a headless seeder. If no copy is online, they wait until one is.",
+    "Is it ready for my project?",
+    "Not for anything you cannot afford to lose. GitCommons is a prototype. Keep your usual remote, download Git bundles as backups and store your signing key backup somewhere safe.",
   ],
   [
     "Can I keep my project on GitHub?",
-    "Yes. Import any branch as a Git bundle and keep pushing to GitHub as usual. GitCommons copies are plain Git, so you lose nothing if you stop.",
+    "Yes. Import a branch as a Git bundle and keep pushing to GitHub as usual. Import a newer bundle to update it. Issues, pull requests and release downloads stay on GitHub.",
   ],
   [
-    "Do I need a token or a wallet?",
-    "No. Creating, sharing and discussing code needs no token, wallet or payment. GitCommons uses Git, WebRTC and Bitsocial’s peer-to-peer network.",
+    "What happens when I close the tab?",
+    "Your saved branches and patches stay in this browser. Other people can reach them only while a tab, a peer or a standalone seeder keeps a copy online. A Git host that solves this is next on the roadmap.",
+  ],
+  [
+    "Who can accept my patch?",
+    "The publisher of a signed GitCommons branch. The public projects on this site are snapshots of GitHub branches, so someone there still has to carry an accepted patch upstream. You can always apply a patch to your own fork.",
+  ],
+  [
+    "Can other people see my stars?",
+    "No. Stars stay in your browser and are not counted. Public counts are easy to fake with free keys, so shared stars will start with the people you follow.",
   ],
   [
     "How does GitCommons relate to Radicle?",
-    "Radicle pioneered peer-to-peer Git collaboration, and GitCommons works with it rather than replacing it. GitCommons reads repositories straight from public Radicle seeds, so you can browse code, issues and patches and copy a repository without installing anything. It adds what Radicle leaves out: Bitsocial’s communities, profiles and discovery around every project.",
+    "Radicle pioneered peer-to-peer Git collaboration, and GitCommons works with it. You can read code, issues and patches from public Radicle seeds and copy a repository without installing anything. Writing to Radicle still needs a Radicle node.",
   ],
   [
-    "Can I use my Seedit account?",
-    "Yes. GitCommons and Seedit use the same Bitsocial account standard and the same default service, so one email and password open the same key and profile in both. The service keeps only an encrypted copy of your key. Download the key to keep access without it. Accounts are in beta.",
-  ],
-  [
-    "Is it ready for my project?",
-    "Not for anything you cannot afford to lose. GitCommons is a prototype. Keep your usual remote, download Git bundles as backups and store your signing key backup somewhere safe.",
+    "Do I need a token or a wallet?",
+    "No. Creating, sharing and discussing code needs no token, wallet or payment.",
   ],
   [
     "Who owns GitCommons?",

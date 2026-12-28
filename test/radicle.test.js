@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isSeedHost, parseRadicleInput, parseRepo, unifiedDiff } from "../src/radicle/api.ts";
-import { parseRadRoute, radHref, radPathHref, resolveRepoPath } from "../src/radicle/route.ts";
+import { RadicleError, SEEDS, currentSeed, exploreDirectory, isSeedHost, onSeed, parseRadicleInput, parseRepo, unifiedDiff } from "../src/radicle/api.ts";
+import { parseRadRoute, radHref, radLink, radPathHref, resolveRepoPath } from "../src/radicle/route.ts";
 import {
   bundleFromPack,
   demuxPack,
@@ -31,7 +31,7 @@ test("opens Radicle IDs and explorer links", () => {
   assert.deepEqual(parseRadicleInput(" z3gqcJUoA1n9HaHKufZs5FCSGazv5 "), { rid });
   assert.deepEqual(parseRadicleInput("https://radicle.network/nodes/seed.radicle.garden/" + rid), {
     rid,
-    seed: "seed.radicle.garden",
+    seed: "oak.radicle.garden",
   });
   assert.deepEqual(parseRadicleInput("https://app.radicle.xyz/nodes/rosa.radicle.xyz/" + rid + "/issues"), {
     rid,
@@ -43,7 +43,7 @@ test("opens Radicle IDs and explorer links", () => {
 
 test("opens the seed Git URL the sidebar shows", () => {
   const z = rid.slice(4);
-  assert.deepEqual(parseRadicleInput(`https://seed.radicle.garden/${z}.git`), { rid, seed: "seed.radicle.garden" });
+  assert.deepEqual(parseRadicleInput(`https://seed.radicle.at/${z}.git`), { rid, seed: "seed.radicle.at" });
   assert.deepEqual(parseRadicleInput(`https://seed.example.org:8443/${z}.git/`), { rid, seed: "seed.example.org:8443" });
   for (const bad of [
     `http://seed.radicle.garden/${z}.git`,
@@ -63,21 +63,72 @@ test("accepts public seed hosts only", () => {
 });
 
 test("routes Radicle pages and rejects unsafe paths", () => {
-  assert.deepEqual(parseRadRoute("#/rad"), { kind: "explore", seed: "seed.radicle.garden" });
-  assert.deepEqual(parseRadRoute("#/rad/oak.radicle.garden"), { kind: "explore", seed: "oak.radicle.garden" });
+  assert.deepEqual(parseRadRoute("#/rad"), { kind: "explore", seed: SEEDS[0] });
+  assert.deepEqual(parseRadRoute("#/rad/seed.radicle.at"), { kind: "explore", seed: "seed.radicle.at" });
+  assert.deepEqual(parseRadRoute(radLink(rid)), { kind: "find", rid });
+  // Links saved while a moved host still answered open on its replacement.
+  assert.equal(currentSeed("Seed.radicle.garden"), "oak.radicle.garden");
   assert.deepEqual(parseRadRoute(radHref("seed.radicle.garden", rid)), {
     kind: "repo",
-    seed: "seed.radicle.garden",
+    seed: "oak.radicle.garden",
     rid,
     tab: "files",
     path: "",
   });
   assert.equal(parseRadRoute(radPathHref("seed.radicle.garden", rid, "crates/radicle node/a.rs")).path, "crates/radicle node/a.rs");
   assert.equal(parseRadRoute(radHref("seed.radicle.garden", rid, "issues", sha)).id, sha);
+  assert.equal(parseRadRoute(radHref("seed.radicle.garden", rid, "history", sha)).id, sha);
+  assert.equal(parseRadRoute(radHref("seed.radicle.garden", rid, "history", "nope")), null);
   assert.equal(parseRadRoute(radHref("seed.radicle.garden", rid, "issues", "nope")), null);
   assert.equal(parseRadRoute("#/rad/seed.radicle.garden/" + rid + "/files/%2E%2E"), null);
   assert.equal(parseRadRoute("#/radicle/heartwood/files"), null);
   assert.equal(parseRadRoute("#/rad/localhost/" + rid), null);
+});
+
+test("opening the directory retries a failed seed and pins subsequent searches to the working seed", async (t) => {
+  const seen = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const host = new URL(url).hostname;
+    seen.push(host);
+    if (host === SEEDS[0]) throw new TypeError("unreachable");
+    if (url.includes("search")) return new Response(null, { status: 429 });
+    return Response.json([{ rid }]);
+  });
+  const signal = new AbortController().signal;
+  const { seed, rows } = await exploreDirectory({ query: "", page: 0 }, signal);
+  assert.equal(seed, SEEDS[1]);
+  assert.equal(rows[0].rid, rid);
+  await assert.rejects(exploreDirectory({ seed, query: "my project", page: 0 }, signal), /rate limiting/);
+  await assert.rejects(exploreDirectory({ seed: SEEDS[0], query: "", page: 0 }, signal), /unreachable/);
+  assert.deepEqual(seen, [SEEDS[0], seed, seed, SEEDS[0]]);
+});
+
+test("automatic seed selection stops immediately on cancellation and bounds failures", async (t) => {
+  const controller = new AbortController();
+  let attempts = 0;
+  t.mock.method(globalThis, "fetch", async (_url, { signal }) => {
+    attempts++;
+    assert.ok(signal);
+    if (attempts === 1) controller.abort();
+    return new Response(null, { status: 503 });
+  });
+  const initial = { query: "", page: 0 };
+  await assert.rejects(exploreDirectory(initial, controller.signal), { name: "AbortError" });
+  assert.equal(attempts, 1);
+  await assert.rejects(exploreDirectory(initial, new AbortController().signal), /No Radicle seed answered/);
+  assert.equal(attempts, SEEDS.length + 1);
+});
+
+test("a link without a seed finds one that has the repository", async () => {
+  const { signal } = new AbortController();
+  let missing = [SEEDS[0]];
+  const read = async (seed) => {
+    if (missing.includes(seed)) throw new RadicleError(404, "missing");
+    return seed;
+  };
+  assert.deepEqual(await onSeed(read, signal), { seed: SEEDS[1], value: SEEDS[1] });
+  missing = SEEDS;
+  await assert.rejects(onSeed(read, signal), /None of your seeds has this repository/);
 });
 
 test("resolves Markdown links from the containing file", () => {

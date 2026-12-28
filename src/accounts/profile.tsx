@@ -3,9 +3,8 @@ import { useAccount, useCommunity, useFeed } from "@bitsocial/bitsocial-react-ho
 import { ExternalLink, UserRound } from "lucide-react";
 import { isSignedInAccount, readForgeHosting, toError } from "./forge.ts";
 import { createProfile } from "./session.ts";
-import { openSignIn, accountsAvailable } from "./sign-in.tsx";
+import { openSignIn, accountsAvailable } from "./entry.tsx";
 
-export const PROFILE_ROUTE = /^#\/u\/(12D3KooW[1-9A-HJ-NP-Za-km-z]{44})$/;
 const seeditProfile = (address: string) => "https://seedit.app/#/u/" + encodeURIComponent(address);
 
 function OwnProfile() {

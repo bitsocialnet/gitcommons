@@ -9,5 +9,6 @@ dist/
 /dist-demo/
 .gitcommons-build-*/
 .peer-app/
+.public-projects/
 *.gcseed
 *.gckey

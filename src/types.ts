@@ -3,12 +3,16 @@ export type Route = {
   tab: "files" | "history" | "issues" | "patches" | "readme" | "discussions";
   path?: string;
   rev?: string;
+  /** Open the file in the editor. */
+  edit?: true;
   id?: string;
   share?: string;
+  review?: string;
+  language?: string;
   address?: string;
   cid?: string;
 };
-export type Resolution = { commit: string; release: string; releaseCommit: string };
+export type Resolution = { title?: string; commit: string; release: string; releaseCommit: string };
 export type Config = {
   community: string;
   resolutions?: Record<string, Resolution>;
@@ -33,6 +37,8 @@ export type Commit = {
   parents: string[];
   changes: string[][];
   deleted: string[];
+  /** Paths that were a file on one side of this commit and a directory on the other. */
+  replaced?: string[];
 };
 export type Revision = {
   oid: string;
@@ -50,6 +56,12 @@ export type RecordItem = {
   commit?: string;
 };
 export type Mirror = {
+  snapshot?: {
+    origin: import("./git/identity.ts").Origin;
+    count: number;
+    root: string;
+    entries: FileEntry[];
+  };
   replica?: import("./git/library.ts").Origin & { count: number; publisher: boolean };
   name: string;
   description?: string;

@@ -1,6 +1,13 @@
-import { useRef, lazy, Suspense, useState, useEffect } from "react";
+import { useRef, useState, useEffect, type ReactNode } from "react";
 import { Download, PencilLine, Link2 } from "lucide-react";
-import { mirrorHref, replicas } from "./project.ts";
+import {
+  hasProject,
+  isRepo,
+  mirrorHref,
+  publicProject,
+  replicas,
+  savedSnapshots,
+} from "./project.ts";
 import {
   change,
   createPatch,
@@ -10,12 +17,21 @@ import {
   type Edit,
   type Base,
 } from "./patch.ts";
-import { getReplica } from "./git/library.ts";
+import { getReplica, snapshotKey } from "./git/library.ts";
 import { loadFiles } from "./snapshot.ts";
+import { draftKey, otherDraft, readDraft, type Draft } from "./drafts.ts";
+import { later } from "./later.tsx";
 import { Notice, useResource } from "./resource.tsx";
-import { Diff } from "./collaboration.tsx";
+import { Code } from "./code.tsx";
+import { PatchDiff } from "./inbox/diff.tsx";
+import { forProject } from "./inbox/target.ts";
+import { SubmitPatch } from "./inbox/submit.tsx";
+import type { Submission } from "./inbox/messages.ts";
 
-const Composer = lazy(() => import("./composer.tsx"));
+const Composer = later(
+  () => import("./composer.tsx").then((m) => m.default),
+  "The form for posting this patch",
+);
 type Proposal = { edit: Edit; diff: string };
 function LocalCommit({ edit }: { edit: Edit }) {
   const [progress, setProgress] = useState<number>();
@@ -23,7 +39,8 @@ function LocalCommit({ edit }: { edit: Edit }) {
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
   const original = replicas.get(edit.repo)?.replica;
-  const fork = Boolean(original?.signature && !original.publisher);
+  const snapshot = publicProject(edit.repo);
+  const fork = !!snapshot || Boolean(original?.signature && !original.publisher);
   const [name, setName] = useState("");
   async function save(author: string) {
     const ctrl = new AbortController();
@@ -36,10 +53,24 @@ function LocalCommit({ edit }: { edit: Edit }) {
         import("./git/create.ts"),
       ]);
       const repo = fork ? name.trim().toLowerCase() : edit.repo;
-      if (fork && replicas.has(repo)) throw new Error("Choose a new name for the fork.");
-      const bundle = await commitEdit(await getReplica(edit.repo), edit, author);
+      if (fork && (!isRepo(repo) || hasProject(repo)))
+        throw new Error("Choose an unused owner/repository name for the fork.");
+      const bundle = await commitEdit(
+        await getReplica(snapshot ? snapshotKey(edit.repo) : edit.repo),
+        edit,
+        author,
+      );
       // A fork must not overwrite a copy saved under its name while this commit was being built.
-      const project = await importBundle(repo, bundle, setProgress, ctrl.signal, undefined, undefined, undefined, fork);
+      const project = await importBundle(
+        repo,
+        bundle,
+        setProgress,
+        ctrl.signal,
+        undefined,
+        undefined,
+        undefined,
+        fork,
+      );
       location.hash = mirrorHref(repo, "files", project.head.sha, edit.path);
     } catch (e) {
       setProgress(undefined);
@@ -50,9 +81,11 @@ function LocalCommit({ edit }: { edit: Edit }) {
     <details className="local-commit">
       <summary>{fork ? "Commit to a fork" : "Commit to local branch"}</summary>
       <p>
-        {fork
-          ? "Create a new repository identity. Your saved copy will keep following the original publisher."
-          : "This browser signs the new branch tip. Peers can receive it when you seed."}
+        {snapshot
+          ? "Apply this patch to a new local branch under your own key. The public project and its upstream stay unchanged."
+          : fork
+            ? "Create a new repository identity. Your saved copy will keep following the original publisher."
+            : "This browser signs the new branch tip. Peers can receive it when you seed."}
       </p>
       <form
         onSubmit={(e) => {
@@ -86,20 +119,60 @@ function LocalCommit({ edit }: { edit: Edit }) {
     </details>
   );
 }
-function Preview({
+const reviewKey = (repo: string) => "gitcommons.reviews:" + repo;
+export function keptReviews(repo: string): string[] {
+  try {
+    const values = JSON.parse(localStorage.getItem(reviewKey(repo)) || "[]");
+    if (!Array.isArray(values)) return [];
+    return values.slice(0, 30).filter((token) => {
+      try {
+        return typeof token === "string" && !!readEdit(repo, token);
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    return [];
+  }
+}
+export function Preview({
   proposal,
   author,
   community,
+  submitted,
+  previous,
 }: {
   proposal: Proposal;
   author?: boolean;
   community?: string;
+  submitted?: () => void;
+  previous?: Submission;
 }) {
   const { edit, diff } = proposal;
+  const inbox = author && forProject(edit.repo);
+  const Export = inbox ? "details" : "div";
   const [url, setUrl] = useState("");
   const [status, setStatus] = useState("");
   const hash = reviewHash(edit);
   const link = hash && new URL(hash, location.href).href;
+  const token = hash?.split("/").at(-1);
+  const [kept, setKept] = useState(() => !!token && keptReviews(edit.repo).includes(token));
+  const snapshot = publicProject(edit.repo);
+  const current = snapshot?.head ?? replicas.get(edit.repo)?.head.sha;
+  function toggle() {
+    if (!token) return;
+    try {
+      const tokens = keptReviews(edit.repo).filter((item) => item !== token);
+      if (!kept && tokens.length >= 30)
+        return setStatus("Remove a saved patch before keeping another.");
+      if (!kept) tokens.unshift(token);
+      localStorage.setItem(reviewKey(edit.repo), JSON.stringify(tokens));
+      setKept(!kept);
+      setStatus(kept ? "Removed from this browser." : "Saved in Patches on this device.");
+    } catch {
+      setStatus("Unable to save this review. Keep the link instead.");
+    }
+  }
   useEffect(() => {
     const download = URL.createObjectURL(new Blob([diff], { type: "text/x-patch" }));
     setUrl(download);
@@ -109,7 +182,7 @@ function Preview({
     if (!link) return;
     try {
       await navigator.clipboard.writeText(link);
-      setStatus("Review link copied.");
+      setStatus("Review link copied. Send it to the maintainer to share your change.");
     } catch {
       setStatus("Select the link above and copy it manually.");
     }
@@ -123,73 +196,99 @@ function Preview({
           {edit.path} at {edit.sha.slice(0, 8)}
         </a>
       </p>
-      <div className="changes">
-        <Diff diff={diff} />
-      </div>
-      {replicas.get(edit.repo)?.head.sha === edit.sha && <LocalCommit edit={edit} />}
-      <div className="actions">
-        {url && (
-          <a className="primary" href={url} download={edit.path.split("/").at(-1) + ".patch"}>
-            <Download size={15} /> Download patch
-          </a>
-        )}
-        {link && (
-          <button className="subtle" onClick={copy}>
-            <Link2 size={16} /> Copy review link
-          </button>
-        )}
-      </div>
-      {link ? (
-        <>
-          <input
-            aria-label="Review link"
-            readOnly
-            value={link}
-            onFocus={(e) => e.target.select()}
-          />
-          <p>
-            {status && <span role="status">{status} </span>}Anyone with the link and the base commit
-            can read the change.{" "}
-            {["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) &&
-              "This host is local. On another device, open the same repository and paste everything from # onward."}
-          </p>
-        </>
-      ) : (
-        <p>This change is too large for a review link. Share the patch file instead.</p>
+      <PatchDiff diff={diff} path={edit.path} />
+      {inbox && (
+        <SubmitPatch target={inbox} edit={edit} submitted={submitted} previous={previous} />
       )}
-      <p>
-        Review the diff before applying it. From a clean checkout at{" "}
-        <code>{edit.sha.slice(0, 8)}</code>, run <code>git apply --check &lt;patch-file&gt;</code>,
-        then <code>git apply &lt;patch-file&gt;</code>.
-      </p>
+      {current && current !== edit.sha ? (
+        <p>
+          This change targets an earlier commit. Check the{" "}
+          <a href={mirrorHref(edit.repo, "files", current, edit.path)}>current file</a> before
+          applying it.
+        </p>
+      ) : current && (!snapshot || savedSnapshots.has(edit.repo)) ? (
+        <LocalCommit edit={edit} />
+      ) : snapshot && !author ? (
+        <p>
+          Use <strong>Save offline</strong> above to try this change in a local fork.
+        </p>
+      ) : null}
+      <Export className="patch-export">
+        {inbox && <summary>Download or share manually</summary>}
+        <div className="actions">
+          {url && (
+            <a
+              className={link && author ? "subtle" : "primary"}
+              href={url}
+              download={edit.path.split("/").at(-1) + ".patch"}
+            >
+              <Download size={15} /> Download patch
+            </a>
+          )}
+          {link && (
+            <button className={author ? "primary" : "subtle"} onClick={copy}>
+              <Link2 size={16} /> Copy review link
+            </button>
+          )}
+          {snapshot && link && (
+            <button className="subtle" onClick={toggle}>
+              {kept ? "Remove saved patch" : "Save for review"}
+            </button>
+          )}
+        </div>
+        {link ? (
+          <>
+            <input
+              aria-label="Review link"
+              readOnly
+              value={link}
+              onFocus={(e) => e.target.select()}
+            />
+            <p>
+              {status && <span role="status">{status} </span>}Anyone with the link and the base
+              commit can read the change.{" "}
+              {["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) &&
+                "This host is local. On another device, open the same repository and paste everything from # onward."}
+            </p>
+          </>
+        ) : (
+          <p>This change is too large for a review link. You can still download the patch.</p>
+        )}
+      </Export>
+      {!author && (
+        <p>
+          Review the diff before applying it. From a clean checkout at{" "}
+          <code>{edit.sha.slice(0, 8)}</code>, run <code>git apply --check &lt;patch-file&gt;</code>
+          , then <code>git apply &lt;patch-file&gt;</code>.
+        </p>
+      )}
       {author &&
         (community && hash && hash.length < 8000 ? (
-          <Suspense fallback={<p>Loading discussion tools…</p>}>
-            <Composer
-              repo={edit.repo}
-              address={community}
-              patch={{
-                title: "[Patch] " + edit.title,
-                content:
-                  "Proposed change to " +
-                  edit.repo +
-                  " · " +
-                  edit.path +
-                  " at " +
-                  edit.sha +
-                  "\n\n" +
-                  hash,
-              }}
-            />
-          </Suspense>
-        ) : (
+          <Composer
+            loading={<p>Loading discussion tools…</p>}
+            repo={edit.repo}
+            address={community}
+            patch={{
+              title: "[Patch] " + edit.title,
+              content:
+                "Proposed change to " +
+                edit.repo +
+                " · " +
+                edit.path +
+                " at " +
+                edit.sha +
+                "\n\n" +
+                hash,
+            }}
+          />
+        ) : !inbox ? (
           <p>
             {!community
-              ? "No community is linked to this repository."
+              ? "Nothing is published automatically."
               : "This patch is too large to post."}{" "}
-            Share directly with a maintainer.
+            Share the link or patch directly with a maintainer.
           </p>
-        ))}
+        ) : null)}
     </article>
   );
 }
@@ -209,37 +308,107 @@ export function Review({ repo, token }: { repo: string; token: string }) {
     <Notice resource={result} loading="Checking the original Git blob…" />
   );
 }
-type Draft = { title: string; body: string };
-function saved(key: string) {
-  try {
-    const draft = JSON.parse(localStorage.getItem(key) || "null");
-    if (typeof draft?.title === "string" && typeof draft.body === "string") return draft as Draft;
-  } catch {
-    /* Storage may be disabled. */
-  }
-}
-export function EditableFile({
-  base,
-  before,
-  community,
-}: {
+type Editable = {
   base: Base;
   before: string;
   community?: string;
-}) {
-  const key = "gitcommons.draft:" + JSON.stringify(base);
-  const [draft, setDraft] = useState(() => saved(key));
-  const [editing, setEditing] = useState(false);
+  previous?: Submission;
+  /** Start in the editor. */
+  open?: boolean;
+  /** A rendered view of the file, shown first with a switch to its source. */
+  children?: ReactNode;
+};
+/** A file someone can edit, along with any draft of it that started from another commit. */
+export function EditableFile(props: Editable) {
+  const { base, previous, open } = props;
+  const [other, setOther] = useState(() => otherDraft(base, previous?.id));
+  // An edit link should bring back unfinished work rather than hide it.
+  const [resumed, setResumed] = useState(
+    () => !!open && !!other && !readDraft(draftKey(base, previous?.id)),
+  );
+  const notice = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (resumed) notice.current?.scrollIntoView();
+  }, [resumed]);
+  const version = other && (
+    <a href={mirrorHref(other.repo, "files", other.sha, other.path)}>{other.sha.slice(0, 8)}</a>
+  );
+  if (other && resumed)
+    return (
+      <>
+        <p className="notice" ref={notice}>
+          Your draft started from commit {version}, and this file has changed since. Your patch will
+          be based on that commit.{" "}
+          <button onClick={() => setResumed(false)}>Use the version on this page</button>
+        </p>
+        <DraftAt
+          {...props}
+          base={other}
+          closed={() => {
+            setOther(otherDraft(base, previous?.id));
+            setResumed(false);
+          }}
+        />
+      </>
+    );
+  return (
+    <>
+      {other && (
+        <p className="notice">
+          You have an unfinished draft of this file from commit {version}.{" "}
+          <button onClick={() => setResumed(true)}>Continue it</button>
+        </p>
+      )}
+      <Editor {...props} />
+    </>
+  );
+}
+function DraftAt(props: Editable & { closed: () => void }) {
+  const { repo, sha, path, oid } = props.base;
+  const result = useResource(loadFiles, JSON.stringify([repo, sha, path]));
+  const file = result.data;
+  if (!file || result.error)
+    return <Notice resource={result} loading="Reading the version your draft started from…" />;
+  if (!editable(file, path) || file.oid !== oid)
+    return <p className="notice">The version your draft started from is no longer available.</p>;
+  return <Editor {...props} before={file.text} open />;
+}
+function Editor({
+  base,
+  before,
+  community,
+  previous,
+  open = false,
+  children,
+  closed,
+}: Editable & { closed?: () => void }) {
+  const [code, setCode] = useState(false);
+  const key = draftKey(base, previous?.id);
+  const [draft, setDraft] = useState(() => readDraft(key));
+  const [editing, setEditing] = useState(open);
   const [preview, setPreview] = useState<Proposal>();
   const [storageError, setStorageError] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   // Discarding a draft invalidates any preview still being generated from it.
   const request = useRef(0);
+  const editor = useRef<HTMLElement>(null);
+  // An edit link is about the file, so skip past the project heading.
+  useEffect(() => {
+    if (open && !closed) editor.current?.scrollIntoView();
+  }, [open, closed]);
   const original = before.replaceAll("\r\n", "\n");
+  const prior = previous?.edit;
+  const proposed =
+    prior && prior.oid === base.oid
+      ? (before.slice(0, prior.start) + prior.insert + before.slice(prior.end)).replaceAll(
+          "\r\n",
+          "\n",
+        )
+      : original;
   const { title, body } = draft ?? {
-    title: ("Update " + base.path.split("/").at(-1)).slice(0, 100),
-    body: original,
+    title: prior?.title ?? ("Update " + base.path.split("/").at(-1)).slice(0, 100),
+    body: proposed,
   };
   function update(value?: Draft) {
     setDraft(value);
@@ -251,6 +420,10 @@ export function EditableFile({
     } catch {
       setStorageError(true);
     }
+  }
+  function leave() {
+    setEditing(false);
+    closed?.();
   }
   async function propose() {
     const id = ++request.current;
@@ -275,14 +448,25 @@ export function EditableFile({
     return (
       <>
         <div className="edit-start">
+          {!previous && children && (
+            <div className="view-switch" role="group" aria-label="View">
+              {(["Preview", "Code"] as const).map((name) => (
+                <button
+                  key={name}
+                  aria-pressed={(name === "Code") === code}
+                  onClick={() => setCode(name === "Code")}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
           <button className="primary" onClick={() => setEditing(true)}>
             <PencilLine size={15} />
-            {draft ? "Resume edit" : "Edit file"}
+            {draft ? "Resume edit" : previous ? "Revise patch" : "Edit file"}
           </button>
         </div>
-        <pre className="blob-source" tabIndex={0} aria-label="File content">
-          <code>{before}</code>
-        </pre>
+        {!previous && (children && !code ? children : <Code text={before} path={base.path} />)}
       </>
     );
   if (preview)
@@ -293,11 +477,20 @@ export function EditableFile({
             ← Back to edit
           </button>
         </div>
-        <Preview proposal={preview} author community={community} />
+        <Preview
+          proposal={preview}
+          author
+          community={community}
+          previous={previous}
+          submitted={() => {
+            // A different tab may have continued editing since this preview.
+            if (JSON.stringify(readDraft(key)) === JSON.stringify(draft)) update();
+          }}
+        />
       </>
     );
   return (
-    <section className="editor">
+    <section className="editor" ref={editor}>
       <div className="actions">
         <strong>Edit file</strong>
         <small>
@@ -329,12 +522,17 @@ export function EditableFile({
       <div className="actions">
         <button
           className="primary"
-          disabled={busy || body === original || !title.trim()}
+          disabled={
+            busy ||
+            body === original ||
+            !title.trim() ||
+            (prior && body === proposed && title.trim() === prior.title)
+          }
           onClick={propose}
         >
           Preview changes
         </button>
-        <button className="subtle" onClick={() => setEditing(false)}>
+        <button className="subtle" onClick={leave}>
           Close
         </button>
         {draft && (
@@ -345,7 +543,7 @@ export function EditableFile({
                 setBusy(false);
                 setPreview(undefined);
                 update();
-                setEditing(false);
+                leave();
               }
             }}
           >

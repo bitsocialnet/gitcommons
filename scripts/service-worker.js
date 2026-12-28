@@ -1,16 +1,17 @@
-// The build supplies VERSION and PRECACHE. Scope caches to this installation.
+// The build supplies VERSION, PRECACHE and LATER, the files to keep once something loads them.
+// Scope caches to this installation.
 const scope = self.registration.scope;
 const prefix = "gitcommons:" + scope + ":";
 const version = prefix + VERSION;
-const shell = new Set(PRECACHE.map((file) => new URL(file, scope).href));
+const precache = PRECACHE.map((file) => new URL(file, scope).href);
+const shell = new Set([...precache, ...LATER.map((file) => new URL(file, scope).href)]);
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(version);
-      const urls = [...shell];
-      for (let i = 0; i < urls.length; i += 24) {
+      for (let i = 0; i < precache.length; i += 24) {
         await cache.addAll(
-          urls.slice(i, i + 24).map((url) => new Request(url, { cache: "reload" })),
+          precache.slice(i, i + 24).map((url) => new Request(url, { cache: "reload" })),
         );
       }
     })(),
@@ -60,12 +61,13 @@ self.addEventListener("fetch", (event) => {
       const hit = await cache.match(url.href);
       if (hit) return hit;
       const response = await fetch(request);
+      // Compressed responses often have no length. The app's own files are known, so only a
+      // mirror's files need the limit.
       const size = Number(response.headers.get("content-length"));
       if (
         response.ok &&
         !response.redirected &&
-        size > 0 &&
-        size <= 4194304 &&
+        (shell.has(url.href) || (size > 0 && size <= 4194304)) &&
         !response.headers.get("content-type")?.includes("text/html")
       ) {
         try {

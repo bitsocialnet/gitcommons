@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { exportSnapshot, publicSnapshot } from "../scripts/export-mirror.js";
 import { selectHistory, loadMirrorReadme, mirrorBase } from "../src/snapshot.ts";
-import { mirrorHref, defaultRepo, parseRoute } from "../src/project.ts";
+import { editHref, mirrorHref, defaultRepo, parseRoute } from "../src/project.ts";
 
 test("mirror permalinks round-trip nested Git filenames", () => {
   const sha = "a".repeat(40);
@@ -21,6 +21,10 @@ test("mirror permalinks round-trip nested Git filenames", () => {
   }
   assert.equal(parseRoute("#/bitsocialnet/gitcommons").tab, "files");
   assert.equal(parseRoute("#/bitsocialnet/seedit/files"), null);
+  const edit = { repo: defaultRepo, tab: "files", rev: "HEAD", path: "docs/a b#1.md", edit: true };
+  assert.deepEqual(parseRoute(editHref(defaultRepo, edit.path)), edit);
+  for (const path of ["", "/", "/..%2Fsecret", "/docs/../x"])
+    assert.equal(parseRoute("#/" + defaultRepo + "/edit" + path), null);
 });
 
 test("the static snapshot contains only the pinned history, trees and file bytes", async (t) => {

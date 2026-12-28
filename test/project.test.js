@@ -173,7 +173,12 @@ test("discussion release links require valid CIDs and full commit IDs", () => {
   const record = { commit: "a".repeat(40), release: "v1.0", releaseCommit: "b".repeat(40) };
   const config = { community: address, resolutions: { [cid]: record } };
   assert.deepEqual(parseManifest(config), config);
+  const titled = { community: address, resolutions: { [cid]: { ...record, title: "Image paste" } } };
+  assert.deepEqual(parseManifest(titled), titled);
   for (const bad of [
+    { ...record, title: {} },
+    { ...record, title: "label\nnext" },
+    { ...record, title: "a".repeat(161) },
     { ...record, release: "../test" },
     { ...record, commit: "main" },
     { ...record, releaseCommit: "xyz" },

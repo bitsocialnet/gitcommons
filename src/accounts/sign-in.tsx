@@ -1,8 +1,10 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useAccount } from "@bitsocial/bitsocial-react-hooks";
 import { ChevronDown, KeyRound, LogOut, UserRound, X } from "lucide-react";
-import { getForgeAccountErrorCode } from "./bsip26.ts";
-import { getForgeRpcUrl, isSignedInAccount, readForgeHosting } from "./forge.ts";
+import { discoverAccountService, getForgeAccountErrorCode } from "./bsip26.ts";
+import { services } from "../services.ts";
+import { closeSignIn, openSignIn, rememberSession, type SignInMode } from "./entry.tsx";
+import { isSignedInAccount, readForgeHosting } from "./forge.ts";
 import {
   defaultAccountHost,
   downloadAccountKey,
@@ -12,27 +14,6 @@ import {
   signUp,
   type SignUpResult,
 } from "./session.ts";
-
-export type SignInMode = "signup" | "login";
-let mode: SignInMode | undefined;
-const listeners = new Set<() => void>();
-const emit = () => listeners.forEach((listener) => listener());
-export const openSignIn = (next: SignInMode) => {
-  mode = next;
-  emit();
-};
-const closeSignIn = () => {
-  mode = undefined;
-  emit();
-};
-const useSignInMode = () =>
-  useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => mode,
-  );
 
 const PASSWORD_MIN_LENGTH = 8;
 const DISPLAY_NAME_MAX_LENGTH = 30;
@@ -70,7 +51,7 @@ function messageFor(cause: unknown, password: string) {
   }
 }
 
-function SignInDialog({ mode }: { mode: SignInMode }) {
+export function SignInDialog({ mode }: { mode: SignInMode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
   const device = useAccount();
@@ -87,6 +68,21 @@ function SignInDialog({ mode }: { mode: SignInMode }) {
   const signup = mode === "signup";
   const ready = Boolean(signup ? device?.signer?.privateKey : device?.pkc?.createSigner);
   const service = host.trim() || defaultAccountHost();
+  // Ask the default service whether it takes accounts only once someone opens this dialog.
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    discoverAccountService(defaultAccountHost()).catch((cause) => {
+      const code = getForgeAccountErrorCode(cause);
+      // A service that is not public yet refuses the browser, which looks like a failed request.
+      if (!active || (code !== "invalid_service" && code !== "request_failed")) return;
+      if (services().accounts || !navigator.onLine) setError(messageFor(cause, ""));
+      else setClosed(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const element = dialog.current;
@@ -177,6 +173,25 @@ function SignInDialog({ mode }: { mode: SignInMode }) {
           <button className="primary" onClick={closeSignIn}>
             Continue
           </button>
+        </div>
+      ) : closed ? (
+        <div className="sign-in-done">
+          <p>
+            <strong>Accounts are not open to everyone yet.</strong> {defaultAccountHost()} did not
+            accept this browser. Log in will work here once it does.
+          </p>
+          <p>
+            You can do everything else now. This browser already has its own key, so you can create
+            repositories, send patches and join discussions without an account.
+          </p>
+          <div className="actions">
+            <button className="primary" onClick={closeSignIn}>
+              Continue without an account
+            </button>
+            <button className="subtle" onClick={() => setClosed(false)}>
+              I have access
+            </button>
+          </div>
         </div>
       ) : (
         <form onSubmit={(event) => void submit(event)}>
@@ -333,27 +348,23 @@ function SignInDialog({ mode }: { mode: SignInMode }) {
   );
 }
 
-export function SignInHost() {
-  const current = useSignInMode();
-  return current ? <SignInDialog key={current} mode={current} /> : null;
-}
-
-export const accountsAvailable = () => Boolean(getForgeRpcUrl());
-
-/** Header control: log in and sign up, or the signed-in account's menu. */
-export function AccountButton() {
+/** The signed-in account's menu, or `signedOut` for a browser without a session. */
+export function AccountMenu({ onSignedIn }: { onSignedIn: (signedIn: boolean) => void }) {
   const account = useAccount();
   const menu = useRef<HTMLDetailsElement>(null);
-  // With accounts turned off, keep the menu for a session saved earlier so it can still log out.
-  if (!accountsAvailable() && !isSignedInAccount(account)) return null;
-  if (!isSignedInAccount(account))
-    return (
-      <button className="open account-login" aria-label="Log in" onClick={() => openSignIn("login")}>
-        <UserRound size={16} /> <span>Log in</span>
-      </button>
-    );
+  const known = Boolean(account);
+  const signedIn = isSignedInAccount(account);
+  useEffect(() => {
+    if (known) rememberSession(signedIn);
+  }, [known, signedIn]);
+  useLayoutEffect(() => {
+    onSignedIn(signedIn);
+    // Without this, a failure in this menu would leave no way to log in.
+    return () => onSignedIn(false);
+  }, [signedIn, onSignedIn]);
+  if (!signedIn) return null;
   const name: string = account?.author?.displayName?.trim() || account?.author?.shortAddress || "Account";
-  const { signedIn } = readForgeHosting(account);
+  const { signedIn: session } = readForgeHosting(account);
   const close = () => menu.current?.removeAttribute("open");
   return (
     <details className="account-menu" ref={menu}>
@@ -367,7 +378,7 @@ export function AccountButton() {
       <div className="account-pop" onClick={close}>
         <p>
           <strong>{name}</strong>
-          <small>{signedIn?.email}</small>
+          <small>{session?.email}</small>
         </p>
         <a href={"#/u/" + account.author.address}>
           <UserRound size={16} /> Your profile

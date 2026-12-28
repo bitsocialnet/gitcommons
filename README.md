@@ -7,15 +7,15 @@
 
 # GitCommons
 
-Create Git repositories in your browser, exchange entire branches directly with peers and discuss changes on Bitsocial.
+Open a Git project from a link, fix something and send a signed patch, all in your browser. No account, nothing to install and no company in charge.
 
-[Run the prototype](#run-gitcommons) · [Architecture brief](architecture-brief.md) · [Radicle research](radicle-research.md) · [Master plan context](master-plan-context.md)
+[Run the prototype](#run-gitcommons) · [Try a patch review](#contribute-in-the-browser) · [Product plan](docs/product-plan.md) · [Launch notes](docs/launch.md) · [Architecture brief](architecture-brief.md) · [Radicle research](radicle-research.md) · [Master plan context](master-plan-context.md)
 
 </div>
 
-![GitCommons showing peer-to-peer discussions from 5chan Feedback beside the repository's commit and project links](design/preview/discussions.png)
+![A change to the Seedit README in GitCommons, shown as a diff that is ready to submit as a signed patch](design/preview/patch.png)
 
-The likely architecture combines a Git-native peer-to-peer code layer with Bitsocial profiles, communities, discovery, reputation, funding and competing infrastructure services.
+Where it is going: a Git-native peer-to-peer code layer combined with Bitsocial profiles, communities, discovery, reputation, funding and competing infrastructure services.
 
 - **Profiles are nodes.** Each developer's profile is a Bitsocial full node, hosted over public RPC for most people and movable to their own machine at any time.
 - **Discussions are communities.** Each repository's Discussions tab is a Bitsocial community, the peer-to-peer primitive 5chan and Seedit already ship.
@@ -23,14 +23,14 @@ The likely architecture combines a Git-native peer-to-peer code layer with Bitso
 - **Code stays Git.** Repositories replicate peer to peer, Radicle-style, and existing projects can start by mirroring from GitHub.
 
 > [!NOTE]
-> **Prototype.** The default app creates, stores and replicates Git repositories between browsers, reads any repository on public Radicle seeds and copies it with full history, and signs in with a Bitsocial account shared with Seedit (beta). Bitsocial powers discussions. A separate optional export supports static snapshots. The larger forge belongs in [Phase 5 of the Bitsocial master plan](https://bitsocial.net/#master-plan-phase-5) and depends on Phase 2 profile nodes plus practical public RPC infrastructure.
+> **Prototype.** Today you can read public projects and Radicle repositories, star them and follow their activity, send and review signed patches, create repositories, copy them between browsers and join a project's Bitsocial discussion. You cannot push to it with ordinary Git yet, and a repository is only online while someone seeds it. [Launch notes](docs/launch.md) list what is missing. The larger forge belongs in [Phase 5 of the Bitsocial master plan](https://bitsocial.net/#master-plan-phase-5).
 
 > [!IMPORTANT]
 > GitCommons is a working name (see [Naming](#naming)). This project is independent and is not affiliated with or endorsed by GitHub, Inc. or the Git project.
 
 ## Run GitCommons
 
-Use Node 22.24.0 (see `.nvmrc`) and Corepack to run GitCommons.
+Use the Node version in `.nvmrc` and Corepack to run GitCommons.
 
 ```sh
 corepack yarn install --immutable
@@ -41,9 +41,21 @@ The dev server runs via [Portless](https://github.com/vercel-labs/portless). Ope
 
 The default app needs no Git server, GitHub API, repository registry or prebuilt mirror. Each browser origin has its own IndexedDB library. The app works on HTTPS or localhost.
 
+### Explore the public projects
+
+Choose **Explore projects**, then a project, to browse its public source. A full checkout includes a pinned public commit by default. A shallow checkout or source archive can still run the peer tools. To refresh all three pilots from GitHub, run `corepack yarn projects` before starting the development server, or `corepack yarn build:public` followed by `corepack yarn preview`. For local testing with existing public checkouts, `corepack yarn projects --local ..` reads the three sibling repositories’ `origin/master` refs. Use that option only with trusted public clones.
+
+The public build fetches GitCommons, 5chan and Seedit anonymously and verifies complete Git bundles before replacing the generated catalog. No credentials, webhooks or runtime GitHub requests are required for those files. A fresh build trusts the public upstream. Later builds with the catalog on disk fetch missing history into temporary clones of the verified bundles. If the refresh fails, `corepack yarn build` still works with the previous catalog.
+
+Files show line numbers and syntax highlighting, and Markdown opens rendered. Press **T** in a project to find a file by name and **/** anywhere to open another repository.
+
+Browsing uses byte ranges from the static host to read individual Git objects. **Save offline** verifies the full default branch in a worker and stores it separately from personal repositories and keys. **Update copy** downloads a full replacement bundle. Both a catalog refresh and a saved copy update require the old commit to be reachable. If a local repository already has the same name, it takes precedence. The portable ZIP includes small public projects up to 8 MiB per bundle. Export larger copies separately.
+
+**Share this snapshot** lets browsers seed the public copy across visits or download a read-only seeder file. A second visitor can choose **Get from peers** for the same snapshot. A project page counts connections to this browser only. The site selects the revision. Each export uses a one-time snapshot signing key, separate from any maintainer identity. Keeping the generated catalog between builds preserves the peer group for unchanged tips. A clean build can create a new group for the same Git commit. Use **Update copy** to move to it. Personal signed branches and their long-lived invites still work independently.
+
 ### Replicate a repository
 
-1. Choose **New repository** to create a real local Git commit. To bring an existing branch, run the following in a checkout, then choose **Import Git bundle** and select the resulting file.
+1. Choose **New repository** to create a real local Git commit. To bring an existing branch, choose **Import a repository**. The page gives the exact command for a project on GitHub. In a checkout you already have, run the following and select the resulting file.
 
    ```sh
    git bundle create project.bundle HEAD "$(git symbolic-ref HEAD)"
@@ -88,9 +100,11 @@ The reader supports complete v2/v3 SHA-1 bundles with one branch, UTF-8 paths, u
 
 Open the URL Vite prints. Choose **Open repository → bitsocialnet/5chan → Discussions** for live feedback or **bitsocialnet/seedit → Discussions** for AskSeedit. Use **New discussion** or **Reply** to publish publicly with the Bitsocial account stored in this browser on this origin. To post as the same person you are on Seedit, log in with your Bitsocial account first. A reachable community peer is needed to read current conversations and accept posts. Review the destination and local account before posting.
 
-### Browse and copy Radicle repositories
+### Explore and star projects
 
-Open **Open repository → Browse Radicle**, or paste a Radicle ID (`rad:z…`) or a radicle.network link into **Open repository**. GitCommons reads files, history, issues, patches, reviews and diffs straight from a public seed's HTTP API, which answers any origin. Pick another seed from the page if one is slow or does not carry the repository.
+**Explore** lists the public projects and the repositories on a public [Radicle](https://radicle.dev) seed, with search. Paste a Radicle ID (`rad:z…`) or a radicle.network link into **Open repository** to go straight to one. GitCommons reads files, history, issues, patches, reviews and diffs from the seed's HTTP API. `seed.radicle.at` answers first and `oak.radicle.garden` is the fallback when it fails or takes longer than five seconds. Repository links keep the seed they were opened from.
+
+**Star** a project to follow it. **Starred** shows recent commits, issues and patches from those projects and marks what is new since your last visit. Stars are saved in this browser and are not published or counted. The browser reads the activity directly from the site and the seeds, so a seed can tell which of its repositories you follow. [Discovery and providers](docs/discovery-and-providers.md) explains how stars and follows could become public without one service in charge.
 
 **Copy into GitCommons** fetches the canonical default branch with its full history over Git smart HTTP (protocol v0) and imports it through the same verifier as a bundle. The copy is signed by a new key in your browser and can be shared with peers like any other repository. The 128 MiB bundle limit applies.
 
@@ -98,19 +112,42 @@ Opening issues, commenting, reviewing and sending patches publish signed objects
 
 ### Sign in with a Bitsocial account
 
+> [!NOTE]
+> The default account service has not opened to gitcommons.org yet, and the dialog says so. Everything except a shared profile works without an account.
+
 **Log in** in the header opens the Bitsocial account dialog, the same [BSIP-26](https://github.com/bitsocialnet/BSIPs) flow Seedit uses. One email and password unlock the same account key and profile in both apps. The password derives the login secret and the key that unwraps the account key in the browser (Argon2id), so the service stores only an encrypted copy. Sign-up creates the account's profile node: a BSIP-14 community anchored at the account key, run by the account host and signed locally.
 
-Accounts use `wss://rpc.bitsocialforge.com` by default. Set `VITE_FORGE_RPC_URL` to another host, or to `off` to hide accounts. Sign-up needs the app's hostname on the service's Turnstile widget. The **Account service** field in the dialog selects another BSIP-26 service.
+Accounts use `wss://rpc.bitsocialforge.com` by default. Set `VITE_FORGE_RPC_URL` to another host, or to `off` to hide accounts. Sign-up needs the app's hostname on the service's Turnstile widget. The **Account service** field in the dialog or in **Settings** selects another BSIP-26 service.
+
+### Choose the services you use
+
+**Settings** lists the services you can replace and what each one can see: the Radicle seed, the peer trackers and the account service. If your seed has no answer, the public seeds are asked next unless you turn that off. Two people find each other only when they share a tracker, so agree on one before changing it. **Use defaults** restores the public ones.
+
+Reading a public project needs only the site. [What the app contacts](docs/discovery-and-providers.md#what-the-app-contacts) lists every other connection, including the ones that cannot be changed yet.
 
 ### Contribute in the browser
 
-Open a saved project under **Files**, select a regular UTF-8 text file up to 1 MiB and choose **Edit file**. Drafts stay in local storage for this origin, path and commit. **Preview changes** generates a unified Git patch. Download it or copy the review link. The link contains the proposed text in its fragment. Treat it as public and use a host that has the same project and base commit. The reviewer’s browser checks the original Git blob and recreates the diff. Large changes may require the patch download.
+**Try both roles locally.** After installing dependencies, run `corepack yarn demo:reviews`. Open the printed address, then choose **Open contributor tab**. This creates a disposable repository in two separate browser stores with local peer discovery. No public account, real repository or patch link is needed. Use sample text only. Ctrl+C stops the demo servers. Browser data stays on those local origins.
 
-On projects with a linked community, **Submit to …** opens a public Bitsocial post for small changes. **Publish patch** starts the normal community challenge flow. Reviewers can open the patch from the discussion and reply in the thread. The GitCommons pilot has no linked community yet. Share its patches directly.
+1. **Contributor** — open a regular UTF-8 file up to 1 MiB. Choose **Edit file → Preview changes → Submit patch**. The name is optional. A signed patch stays queued in this browser until another peer reports a copy. Keep GitCommons open while it connects.
+2. **Maintainer** — on a signed project choose **Patches → Connect inbox** once. The demo already did this. Select the incoming change and inspect the diff recreated from the original Git blob. Leave a note and choose **Request changes**, or choose **Accept patch**, enter a committer name and confirm **Accept and commit**.
+3. **Contributor** — open the inbox icon for replies. After a change request, choose **Revise patch** and submit a revision. The maintainer can compare it with the previous submission. Acceptance creates a real commit on the maintainer’s GitCommons branch and sends back the signed decision and commit ID. To exchange the updated branch, the publisher can choose **Seed updated branch** and a follower can choose **Sync and seed branch**.
+
+Public mirrors need a designated GitCommons maintainer for acceptance. Without one, people can still review changes and apply them to independent forks. Neither action writes to GitHub or Radicle. See [Set up a patch inbox](docs/patch-inbox.md) for public keys, an always-on peer, privacy and limits.
+
+To let readers fix a page of your project, link straight to its editor with `/#/OWNER/REPO/edit/PATH`, for example `https://gitcommons.org/#/bitsocialnet/gitcommons/edit/README.md`. The link always opens the latest version the site has, and nothing is sent until the reader previews and submits the change. It works for the public projects on a site.
+
+On Seedit and 5chan, choose **Patches → Suggest a translation**, then search for a phrase by wording or key. The form checks the original formatting, tags and placeholders. To link directly to the Italian editor, append `#/bitsocialnet/seedit/patches/translate/it` to the app URL. Use the corresponding language directory for other languages.
+
+**Download or share manually** still provides a Git patch and, for small changes, a review link containing the proposed text. Anyone with that link and the base commit can read the proposal. **Save for review** bookmarks one in this browser. To use Git locally, inspect the diff, check out the displayed base in a clean checkout, then run `git apply --check <patch-file>` and `git apply <patch-file>`.
+
+On projects with a contribution community, **Submit to …** opens a separate public Bitsocial post for small changes. **Publish patch** starts the normal community challenge flow. Submitting through the inbox never posts to a discussion. AskSeedit is a general question forum.
 
 ### Run offline
 
-The static React app uses Vite, strict TypeScript and React Strict Mode. Production builds cache the application and Git worker on HTTPS or localhost. **Advanced settings → P2P stats** separates direct WebRTC Git transfers from Bitsocial browser libp2p connections. Saved Git data is independent of the service worker cache. The worker loads the page itself from the network first and falls back to its cached copy offline, so a new deployment or a rollback takes effect on the next visit. Browser storage can still be evicted.
+The static React app uses Vite, strict TypeScript and React Strict Mode. Production builds cache the application and Git worker on HTTPS or localhost. **Settings → Peer-to-peer statistics** separates direct WebRTC Git transfers from Bitsocial browser libp2p connections. Saved Git data is independent of the service worker cache. The worker loads the page itself from the network first and falls back to its cached copy offline, so a new deployment or a rollback takes effect on the next visit. Browser storage can still be evicted.
+
+The Bitsocial client is most of the app's size, so it loads only for discussions, accounts and bug reports, and is kept after its first use. Every production build carries a content security policy, because signing keys live under the app's address: only the app's own files and Cloudflare's Turnstile check can run scripts there.
 
 **Download app** provides the app ZIP with instructions in `START.txt`. Browser repositories, drafts and accounts are excluded. Use a Git bundle for a portable repository copy.
 
@@ -127,7 +164,7 @@ The command anonymously fetches each default branch and builds a static site in 
 
 **Download Git bundle** saves a cloneable copy of the selected branch with its full history. Run the displayed command in your download folder. For example, `git clone ./gitcommons.bundle` works with the network disconnected. A bundle is a point-in-time copy. It excludes other refs, Git LFS payloads, submodule repositories, forge records and build dependencies. After cloning, configure a writable remote before pushing.
 
-For a public project already replicated in your Radicle store, run `corepack yarn mirror OWNER/REPO rad:z…` with the real project ID. The label determines the browser route. The exporter reads the repository and collaboration records from the local Radicle node. Update the replica and rebuild to refresh it. For live records, use **Browse Radicle** instead. Creating a signed Radicle patch, reviewing it on Radicle and merging it still require a node and the CLI.
+For a public project already replicated in your Radicle store, run `corepack yarn mirror OWNER/REPO rad:z…` with the real project ID. The label determines the browser route. The exporter reads the repository and collaboration records from the local Radicle node. Update the replica and rebuild to refresh it. For live records, use **Explore** instead. Creating a signed Radicle patch, reviewing it on Radicle and merging it still require a node and the CLI.
 
 ### Connect your repository
 
@@ -137,7 +174,7 @@ Add `gitcommons.json` at the root of your default branch.
 { "community": "your-project.bso" }
 ```
 
-Use the community's actual `.bso` name or its `12D3KooW…` public key. Link to `/#/OWNER/REPO/discussions`. The optional [5chan example](examples/5chan/gitcommons.json) links a thread CID to an implementation commit, release label and release commit. These are maintainer-supplied links. Use full commit IDs from the mirrored branch.
+Use the community's actual `.bso` name or its `12D3KooW…` public key. Link to `/#/OWNER/REPO/discussions`. The [5chan example](examples/5chan/gitcommons.json) links a thread CID to an implementation commit, release label and release commit. Use full commit IDs from the mirrored branch. The optional `title` identifies the request in **Shipped from feedback**. These links are curated by the project or the pilot catalog. They do not imply that GitCommons handled the original merge.
 
 The default client reads manifests and READMEs from local Git objects. The 5chan and Seedit discussion examples include community bindings and dated metadata. Only the optional mirror build can look up additional projects on GitHub by name.
 
@@ -166,12 +203,18 @@ Pass `--collaboration` to also run the contribution check and save the record ID
 
 ### Verify the browser build
 
-Run `corepack yarn type-check`, `corepack yarn test`, `corepack yarn build` and `corepack yarn test:p2p`. The last command needs Chrome or `CHROMIUM_PATH` pointing to Chromium. It caches the production build in six isolated profiles, shuts down the HTTP server and exercises signed updates, forks, encrypted backups, recovery, seeder restarts and automatic sync over real WebRTC. A loopback tracker handles test offers and answers. Use `corepack yarn preview` to try the app.
+Run `corepack yarn type-check`, `corepack yarn test`, `corepack yarn build` and `corepack yarn test:p2p` with GitCommons' full public history available. The last command needs Chrome or `CHROMIUM_PATH` pointing to Chromium. It verifies public browsing, peer delivery, offline patch review, native Git clones and forks. Include the full catalog with `corepack yarn build:public` to also test a one-line Seedit translation. Six more isolated browser profiles exercise signed updates, forks, encrypted backups, recovery, seeder restarts and automatic sync over real WebRTC with the HTTP server shut down. A loopback tracker handles test offers and answers. Use `corepack yarn preview` to try the app.
+
+After a normal build, `corepack yarn test:reviews` runs just the review scenarios from that suite. It checks the two-tab demo, a queued submission, change requests, concurrent reviews, interrupted commits, Git synchronization, independent forks and a public maintainer’s integration branch. With Seedit available it also checks a translation through two seeder restarts and verifies the accepted one-line diff using native Git.
 
 ## Documents
 
 | Document | Contents |
 | --- | --- |
+| [Product plan](docs/product-plan.md) | The first projects, contribution workflow, adoption experiments and launch criteria |
+| [Launching GitCommons](docs/launch.md) | What must be true before an announcement, similar projects, and honest answers to likely questions |
+| [Discovery and providers](docs/discovery-and-providers.md) | How stars, follows, feeds, search and CI can work with services anyone can replace, and why directories and passes are not needed yet |
+| [Patch inbox](docs/patch-inbox.md) | Maintainer setup, signed reviews, peer availability and pilot limits |
 | [architecture-brief.md](architecture-brief.md) | A second architecture synthesis covering project pages, identity, discussions, issues, CI and a minimal prototype |
 | [radicle-research.md](radicle-research.md) | A deep dive on Radicle: its peer-to-peer architecture, Collaborative Objects, CI broker, social-layer gap and collaboration options |
 | [master-plan-context.md](master-plan-context.md) | The relevant Bitsocial master plan phases and the protocol primitives this project depends on |
@@ -367,6 +410,8 @@ These are the hard problems to settle at build time.
 8. **Scope of v1.** A read-only mirror plus Discussions first, or full collaboration from the start? (See [A staged path](#a-staged-path).)
 
 ## A staged path
+
+This is the original architecture sequence. The [product plan](docs/product-plan.md) sets the current order of work and puts public projects and contributions first.
 
 Pieces can ship as the protocol matures, instead of waiting for everything.
 

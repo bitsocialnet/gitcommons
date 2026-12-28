@@ -1,3 +1,4 @@
+import { services } from "../services.ts";
 import {
   createAccount,
   getEthWalletFromPkcPrivateKey,
@@ -46,9 +47,9 @@ type SetAccountInput = Parameters<typeof setAccount>[0];
 
 export const defaultAccountHost = () => {
   const url = getForgeRpcUrl();
-  return url ? new URL(url).host : "";
+  return url ? (services().accounts ?? new URL(url).host) : "";
 };
-const discover = (host?: string) => discoverAccountService(host?.trim() || getForgeRpcUrl() || "");
+const discover = (host?: string) => discoverAccountService(host?.trim() || defaultAccountHost());
 
 const assertActive = (account: StoredAccount) => {
   const current = getActiveAccount();

@@ -2,15 +2,22 @@ import { useEffect, useState } from "react";
 import {
   ArrowDown,
   ArrowRight,
-  ArrowUpRight,
   Download,
   GitBranch,
   MessagesSquare,
   Search,
 } from "lucide-react";
-import { examples, projects, hasProject, mirrorHref } from "./project.ts";
+import {
+  examples,
+  commitHref,
+  projects,
+  hasProject,
+  mirrorHref,
+  savedSnapshots,
+} from "./project.ts";
 import { loadMirrorProject } from "./snapshot.ts";
 import { useResource } from "./resource.tsx";
+import { useOpenCount } from "./inbox/panel.tsx";
 import { Compare, Faq, Flow, Guarantees, Halves, Roadmap, Why } from "./landing.tsx";
 
 function Forest({
@@ -129,20 +136,25 @@ function Valley() {
     </svg>
   );
 }
-const descriptions: Record<string, string> = {
+export const descriptions: Record<string, string> = {
   "bitsocialnet/gitcommons": "A home for open source projects you can take with you.",
   "bitsocialnet/5chan": "A peer-to-peer imageboard built on Bitsocial.",
   "bitsocialnet/seedit": "Community forums and link sharing on Bitsocial.",
 };
 function Repository({ repo }: { repo: string }) {
   const { data, error, retry } = useResource(loadMirrorProject, repo);
+  const open = useOpenCount(repo);
   // A followed repository can save a new revision while this row stays mounted.
   useEffect(() => {
     function saved(event: Event) {
       if ((event as CustomEvent<string>).detail === repo) retry();
     }
     window.addEventListener("gitcommons-saved", saved);
-    return () => window.removeEventListener("gitcommons-saved", saved);
+    window.addEventListener("gitcommons-refreshed", saved);
+    return () => {
+      window.removeEventListener("gitcommons-saved", saved);
+      window.removeEventListener("gitcommons-refreshed", saved);
+    };
   }, [repo, retry]);
   return (
     <li>
@@ -157,22 +169,36 @@ function Repository({ repo }: { repo: string }) {
           ? data.replica.count +
             (data.replica.count === 1 ? " commit" : " commits") +
             " · saved on device"
-          : descriptions[repo] || data?.description || data?.head.subject}
+          : data?.snapshot
+            ? descriptions[repo] || data.description || data.head.subject
+            : descriptions[repo] || data?.description || data?.head.subject}
+        {data && (
+          <small>
+            {data.snapshot && (
+              <>
+                {savedSnapshots.has(repo)
+                  ? "Saved offline"
+                  : data.snapshot.count.toLocaleString() + " commits"}{" "}
+                ·{" "}
+              </>
+            )}
+            <a href={commitHref(repo, data.head.sha)} title={data.head.subject}>
+              <code>{data.head.sha.slice(0, 8)}</code>
+            </a>
+          </small>
+        )}
       </p>
       <div className="repo-links">
-        {data && (
-          <a href={mirrorHref(repo, "history", data.head.sha)} title={data.head.subject}>
-            <code>{data.head.sha.slice(0, 8)}</code>
+        {data?.replica && <a href={"#/seed/" + repo}>Share</a>}
+        {(data?.snapshot || data?.replica?.signature) && (
+          <a href={mirrorHref(repo, "patches")}>
+            {open ? "Patches (" + open + ")" : data.snapshot ? "Contribute" : "Patches"}
           </a>
         )}
-        {data?.replica && <a href={"#/seed/" + repo}>Share</a>}
         {error && <span>Mirror unavailable</span>}
         {data?.config || examples[repo] ? (
           <a href={"#/" + repo + "/discussions"}>Discussions</a>
         ) : null}
-        <a href={mirrorHref(repo)} aria-label={"Open " + repo}>
-          <ArrowUpRight size={20} />
-        </a>
       </div>
     </li>
   );
@@ -213,12 +239,12 @@ export function Home({ open }: { open: () => void }) {
   const directory = (
     <section className="wrap directory" id="repositories" aria-labelledby="repositories-title">
       <div className="directory-head">
-        <h2 id="repositories-title">{saved.length ? "Your repositories" : "Start a repository"}</h2>
+        <h2 id="repositories-title">{saved.length ? "Repositories" : "Start a repository"}</h2>
         <a className="subtle" href="#/recover">
           Restore signing key
         </a>
         <a className="subtle" href="#/import">
-          Import Git bundle
+          Import a repository
         </a>
         <button className="icon" onClick={open}>
           <Search size={16} /> Find another
@@ -269,22 +295,19 @@ export function Home({ open }: { open: () => void }) {
               The GitHub alternative <span>nobody owns.</span>
             </h1>
             <p>
-              GitCommons is a peer-to-peer home for open source. Your code moves between peers as
-              plain, signed Git, and any Radicle repository opens straight from its seeds. The
-              community around it lives on Bitsocial. No company in the middle and no server holding
-              your code.
+              Open a project, fix something and send a signed patch, all in your browser. No
+              account, nothing to install.
             </p>
             <div className="actions">
-              <a className="primary" href="#/new">
-                New repository <ArrowRight size={18} />
+              <a className="primary" href="#/explore">
+                Explore projects <ArrowRight size={18} />
               </a>
-              <a className="subtle" href="#/join">
-                <Download size={17} /> Get from a peer
+              <a className="subtle" href="#/new">
+                New repository
               </a>
             </div>
             <p className="intro-note">
-              Free software · Runs in your browser · Working prototype ·{" "}
-              <a href="#/rad">Browse Radicle</a> ·{" "}
+              Working prototype · <a href="#/import">Import from GitHub</a> ·{" "}
               <button onClick={() => jump("why")}>
                 How it works <ArrowDown size={14} aria-hidden="true" />
               </button>

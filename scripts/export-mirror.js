@@ -48,7 +48,7 @@ function fields(bytes) {
 }
 
 // Give Git only the selected public branch. Never create or modify refs in the source.
-function bundle(repository, branch, sha, directory) {
+export function bundle(repository, branch, sha, directory, { depth } = {}) {
   const bare = path.join(directory, "..", "bundle.git");
   const ref = "refs/heads/" + branch;
   git(repository, "check-ref-format", ref);
@@ -62,8 +62,10 @@ function bundle(repository, branch, sha, directory) {
   git(bare, "symbolic-ref", "HEAD", ref);
   git(bare, "-c", "core.hooksPath=/dev/null", "update-ref", ref, sha);
   const filename = path.resolve(directory, sha + ".bundle");
-  git(bare, "bundle", "create", filename, "HEAD", ref);
+  const config = depth ? ["-c", "pack.depth=" + depth] : [];
+  git(bare, ...config, "bundle", "create", filename, "HEAD", ref);
   git(bare, "bundle", "verify", filename);
+  return filename;
 }
 
 function writeSnapshot(repository, project, directory) {
@@ -173,6 +175,7 @@ function writeSnapshot(repository, project, directory) {
     // Each parent comparison lets path history use Git's TREESAME merge simplification.
     const deletedPaths = new Set();
     const retainedPaths = new Set();
+    const replaced = new Set();
     const changes = (parentIds.length ? parentIds : [null]).map((parent) => {
       const records =
         parentIds.length > 1
@@ -181,16 +184,26 @@ function writeSnapshot(repository, project, directory) {
       const changed = new Set();
       for (let i = 0; i < records.length; i += 2) {
         const name = records[i + 1];
+        // A file replaced by a directory, or the reverse, is a deletion and an addition of one path.
+        if (changed.has(name)) replaced.add(name);
         changed.add(name);
         if (records[i] === "D") deletedPaths.add(name);
         else retainedPaths.add(name);
       }
       return [...changed];
     });
-    // Replacing a directory with a file can produce both a deletion and an addition at its path.
     const deleted = [...deletedPaths].filter((name) => !retainedPaths.has(name));
     json("commits/" + id, { tree: root });
-    commits.push({ sha: id, parents: parentIds, changes, deleted, author, date, subject });
+    commits.push({
+      sha: id,
+      parents: parentIds,
+      changes,
+      deleted,
+      ...(replaced.size && { replaced: [...replaced] }),
+      author,
+      date,
+      subject,
+    });
   }
   json("history/" + sha, commits);
   const { author, date, subject } = commits[0];

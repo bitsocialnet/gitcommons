@@ -9,10 +9,16 @@ import {
   History,
   Link2,
 } from "lucide-react";
-import { mirrorHref, replicas } from "./project.ts";
+import { commitHref, mirrorHref, publicProject, replicas, savedSnapshots } from "./project.ts";
+import { CommitPage } from "./commit.tsx";
+import { bundlePath } from "./git/public.ts";
 import { Notice, useResource } from "./resource.tsx";
 
-import { blobUrl, localBlob, mirrorBase, loadFiles, loadHistory } from "./snapshot.ts";
+import { blobUrl, findReadme, localBlob, mirrorBase, loadFiles, loadHistory } from "./snapshot.ts";
+import { changedFiles } from "./paths.ts";
+import { Code } from "./code.tsx";
+import { FindFile } from "./find-file.tsx";
+import Readme, { Markdown } from "./readme.tsx";
 
 import { editable } from "./patch.ts";
 import { EditableFile } from "./contribute.tsx";
@@ -21,38 +27,83 @@ export function DownloadGit({
   oid,
   head,
   name,
+  text,
   children,
 }: {
   repo: string;
   oid?: string;
   head?: string;
   name: string;
+  text?: string;
   children: React.ReactNode;
 }) {
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
-  const local = replicas.has(repo);
+  const [requested, setRequested] = useState(false);
+  const origin = publicProject(repo);
+  const local = replicas.has(repo) || !!(origin && (oid || savedSnapshots.has(repo)));
+  const deferred = !!(origin && oid && text === undefined && !savedSnapshots.has(repo));
   React.useEffect(() => {
-    if (!local) return;
+    if (!local || (deferred && !requested)) return;
     let active = true,
       link = "";
-    localBlob(repo, oid)
+    const controller = new AbortController();
+    const file =
+      text === undefined
+        ? localBlob(repo, oid, controller.signal)
+        : Promise.resolve(new Blob([text], { type: "application/octet-stream" }));
+    file
       .then((blob) => {
         if (active) {
           link = URL.createObjectURL(blob);
+          setError("");
           setUrl(link);
+          if (deferred) {
+            const download = document.createElement("a");
+            download.href = link;
+            download.download = name;
+            download.click();
+          }
         }
       })
-      .catch((e) => setError(e.message));
+      .catch((e) => {
+        if (active) {
+          setError(e.message);
+          setRequested(false);
+        }
+      });
     return () => {
       active = false;
+      controller.abort();
       if (link) URL.revokeObjectURL(link);
     };
-  }, [repo, oid, head, local]);
+  }, [repo, oid, head, local, text, deferred, requested, name]);
+  if (deferred && !url)
+    return (
+      <>
+        {error && <span role="alert">{error}</span>}
+        <button
+          className="code-link"
+          disabled={requested}
+          onClick={() => {
+            setError("");
+            setRequested(true);
+          }}
+        >
+          {requested ? "Downloading…" : children}
+        </button>
+      </>
+    );
   if (error) return <span role="alert">{error}</span>;
-  const href = local ? url : oid ? blobUrl(repo, oid) : mirrorBase(repo) + head + ".bundle";
+  const href = local
+    ? url
+    : origin
+      ? bundlePath(origin)
+      : oid
+        ? blobUrl(repo, oid)
+        : mirrorBase(repo) + head + ".bundle";
   return (
-    <a className={oid ? "code-link" : "primary"} href={href || undefined} download={name}>
+    <a className={oid ? "code-link" : "subtle"} href={href || undefined} download={name}>
       {children}
     </a>
   );
@@ -116,28 +167,52 @@ function Files({
   repo,
   path,
   sha,
-  head,
+  mirror,
   community,
-}: FileProps & { head: string; community?: string }) {
+  edit,
+}: FileProps & { mirror: Mirror; community?: string; edit?: boolean }) {
+  const latest = mirror.head;
+  const current = sha === latest.sha;
   const result = useResource(loadFiles, JSON.stringify([repo, sha, path]));
   return (
     <>
       <div className="code-heading">
         <Breadcrumbs repo={repo} path={path} sha={sha} />
-        <a className="code-link" href={mirrorHref(repo, "history", sha, path)}>
-          <History size={15} />
-          {path ? "Path history" : "Commit history"}
-        </a>
+        <FindFile repo={repo} sha={sha} />
+        {/* The History tab already lists the whole branch. */}
+        {(path || !current) && (
+          <a className="code-link" href={mirrorHref(repo, "history", sha, path)}>
+            <History size={15} />
+            {path ? "Path history" : "Commit history"}
+          </a>
+        )}
       </div>
       <div className="revision">
         <GitCommitHorizontal size={15} />
-        <span>
-          {sha === head ? (replicas.has(repo) ? "Local head" : "Mirror head") : "Historical commit"}
-        </span>
-        <a title={sha} href={mirrorHref(repo, "files", sha, path)}>
-          <code>{sha.slice(0, 8)}</code>
-        </a>
-        {sha !== head && (
+        {current && !path ? (
+          <>
+            <a className="revision-subject" title={latest.subject} href={commitHref(repo, sha)}>
+              {latest.subject || "Untitled commit"}
+            </a>
+            <span className="revision-by">
+              {latest.author} ·{" "}
+              <time dateTime={latest.date}>
+                {new Date(latest.date).toLocaleDateString(undefined, {
+                  month: "short",
+                  day: "numeric",
+                })}
+              </time>
+            </span>
+          </>
+        ) : (
+          <>
+            <span>{current ? "Latest commit" : "Historical commit"}</span>
+            <a title={sha} href={commitHref(repo, sha)}>
+              <code>{sha.slice(0, 8)}</code>
+            </a>
+          </>
+        )}
+        {!current && (
           <a className="latest-link" href={mirrorHref(repo, "files")}>
             Latest files
           </a>
@@ -146,7 +221,18 @@ function Files({
       {!result.data || result.error || result.loading ? (
         <Notice resource={result} loading="Reading Git object…" />
       ) : result.data.type === "tree" ? (
-        <FileTree repo={repo} entries={result.data.entries} sha={sha} path={path} />
+        <>
+          <FileTree repo={repo} entries={result.data.entries} sha={sha} path={path} />
+          {current && !path && findReadme(result.data.entries) && (
+            <section className="rad-readme" aria-label="README">
+              <h2>
+                <FileText size={17} /> {findReadme(result.data.entries)!.name}
+              </h2>
+              {/* A copy saved from a peer replaces a README the site could not load. */}
+              <Readme key={String(savedSnapshots.has(repo))} repo={repo} mirror={mirror} />
+            </section>
+          )}
+        </>
       ) : result.data.type === "commit" ? (
         <p className="notice">
           Submodule at <code>{result.data.oid}</code>.
@@ -162,6 +248,7 @@ function Files({
               key={result.data.oid}
               repo={repo}
               oid={result.data.oid}
+              text={result.data.text}
               name={path.split("/").at(-1)!}
             >
               <Download size={14} /> Download
@@ -169,15 +256,24 @@ function Files({
           </div>
           {editable(result.data, path) ? (
             <EditableFile
-              key={sha + "/" + path}
+              key={(edit ? "edit:" : "") + sha + "/" + path}
+              open={edit}
               before={result.data.text}
               community={community}
               base={{ repo, sha, path, oid: result.data.oid }}
-            />
+            >
+              {/\.(?:md|markdown)$/i.test(path) && (
+                <Markdown
+                  repo={repo}
+                  mirror={mirror}
+                  sha={sha}
+                  path={path}
+                  markdown={result.data.text}
+                />
+              )}
+            </EditableFile>
           ) : typeof result.data.text === "string" ? (
-            <pre className="blob-source" tabIndex={0} aria-label="File content">
-              <code>{result.data.text}</code>
-            </pre>
+            <Code text={result.data.text} path={path} />
           ) : (
             <p className="notice">Download this file to view its contents.</p>
           )}
@@ -187,11 +283,7 @@ function Files({
   );
 }
 function ChangedFiles({ repo, commit }: { repo: string; commit: Commit }) {
-  const paths = [...new Set(commit.changes.flat())].sort();
-  const directories = new Set(
-    paths.filter((name) => name.includes("/")).map((name) => name.slice(0, name.lastIndexOf("/"))),
-  );
-  const files = paths.filter((name) => !directories.has(name));
+  const files = changedFiles(commit);
   if (!files.length) return null;
   return (
     <details className="changed-files" open={files.length <= 12}>
@@ -236,7 +328,7 @@ function Commits({ repo, path, sha, head }: FileProps & { head: string }) {
                 return (
                   <li key={c.sha}>
                     <GitCommitHorizontal size={18} aria-hidden />
-                    <a href={mirrorHref(repo, "files", c.sha, deleted ? "" : path)}>
+                    <a href={commitHref(repo, c.sha)}>
                       <strong>{c.subject || "Untitled commit"}</strong>
                       <small>
                         {c.author} ·{" "}
@@ -247,9 +339,15 @@ function Commits({ repo, path, sha, head }: FileProps & { head: string }) {
                             year: "numeric",
                           })}
                         </time>
-                        {deleted && " · Path deleted · Browse commit"}
+                        {deleted && " · Path deleted"}
                       </small>
                       <code>{c.sha.slice(0, 8)}</code>
+                    </a>
+                    <a
+                      className="browse-revision"
+                      href={mirrorHref(repo, "files", c.sha, deleted ? "" : path)}
+                    >
+                      <Folder size={15} /> {path && !deleted ? "View path" : "Files"}
                     </a>
                     {sha !== head && c.sha === sha && !path && (
                       <ChangedFiles repo={repo} commit={c} />
@@ -285,6 +383,8 @@ export function MirrorBrowser({
     return <Notice resource={project} loading="Opening the published snapshot…" />;
   const repo = route.repo;
   const head = project.data.head.sha;
+  if (route.tab === "history" && route.id)
+    return <CommitPage repo={repo} key={route.id} head={head} sha={route.id} />;
   const sha = route.rev && route.rev !== "HEAD" ? route.rev : head;
   return route.tab === "history" ? (
     <Commits
@@ -295,6 +395,13 @@ export function MirrorBrowser({
       sha={sha}
     />
   ) : (
-    <Files community={community} repo={repo} path={route.path || ""} sha={sha} head={head} />
+    <Files
+      community={community}
+      repo={repo}
+      path={route.path || ""}
+      sha={sha}
+      edit={route.edit}
+      mirror={project.data}
+    />
   );
 }

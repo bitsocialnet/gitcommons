@@ -4,9 +4,16 @@ import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { loadReadme, mirrorHref, resolveReadmeRef } from "./project.ts";
 import { Notice, useResource } from "./resource.tsx";
-import { blobUrl, localBlob, loadMirrorReadme } from "./snapshot.ts";
+import { blobUrl, imageAt, localBlob, loadMirrorReadme } from "./snapshot.ts";
 
-function readmeContent(html: string, repo: string, branch?: string | null, mirror?: Mirror) {
+function readmeContent(
+  html: string,
+  repo: string,
+  branch?: string | null,
+  mirror?: Mirror,
+  file?: string,
+  sha = mirror?.head.sha,
+) {
   const fragment = DOMPurify.sanitize(html, {
     RETURN_DOM_FRAGMENT: true,
     ALLOWED_TAGS: [
@@ -48,10 +55,12 @@ function readmeContent(html: string, repo: string, branch?: string | null, mirro
       "sup",
       "sub",
     ],
-    ALLOWED_ATTR: ["href", "src", "alt", "height", "width", "data-path", "open"],
+    ALLOWED_ATTR: ["href", "src", "alt", "height", "width", "align", "data-path", "open"],
     ALLOW_DATA_ATTR: false,
   });
-  const path = fragment.querySelector("[data-path]")?.getAttribute("data-path") || "README.md";
+  if (!fragment) return "";
+  const path =
+    file ?? (fragment.querySelector("[data-path]")?.getAttribute("data-path") || "README.md");
   const revision = encodeURIComponent(branch || "HEAD");
   const blob = "https://github.com/" + repo + "/blob/" + revision + "/";
   const raw = "https://raw.githubusercontent.com/" + repo + "/" + revision + "/";
@@ -66,18 +75,26 @@ function readmeContent(html: string, repo: string, branch?: string | null, mirro
         const prefix = image ? raw : blob;
         const local = decodeURIComponent(url.href.slice(prefix.length).split(/[?#]/)[0]);
         if (image) {
+          if (sha !== mirror.head.sha) {
+            // Only the newest commit has an index of its images. Look this one up in its own tree.
+            el.removeAttribute(attr);
+            el.setAttribute("data-file", local);
+            if (/\.svg$/i.test(local)) el.setAttribute("data-svg", "true");
+            continue;
+          }
           const oid = mirror.images?.[local];
           if (!/^[0-9a-f]{40}$/.test(oid)) throw new Error();
-          if (mirror.replica) {
+          if (mirror.replica || mirror.snapshot) {
             el.removeAttribute(attr);
             el.setAttribute("data-oid", oid);
+            if (/\.svg$/i.test(local)) el.setAttribute("data-svg", "true");
           } else el.setAttribute(attr, blobUrl(repo, oid));
           el.setAttribute("loading", "lazy");
         } else if (ref.startsWith("#")) {
           // The router owns the document hash. Let the renderer scroll to the heading.
           el.setAttribute("href", ref);
         } else {
-          el.setAttribute(attr, mirrorHref(repo, "files", mirror.head.sha, local));
+          el.setAttribute(attr, mirrorHref(repo, "files", sha, local));
         }
         continue;
       }
@@ -126,6 +143,99 @@ export function followHeadingLink(event: React.MouseEvent<HTMLElement>) {
     ?.scrollIntoView();
 }
 
+/** Sanitized Markdown from the repository. Links and images resolve from `path` at the mirror's head. */
+export function Markdown({
+  repo,
+  mirror,
+  branch,
+  path,
+  sha = mirror?.head.sha,
+  markdown,
+  html: rendered,
+}: ReadmeData & {
+  repo: string;
+  mirror?: Mirror;
+  branch?: string | null;
+  path?: string;
+  sha?: string;
+}) {
+  const html = useMemo(
+    () =>
+      readmeContent(
+        rendered ?? marked.parse(markdown || "", { async: false }),
+        repo,
+        branch,
+        mirror,
+        path,
+        sha,
+      ),
+    [rendered, markdown, repo, branch, mirror, path, sha],
+  );
+  const article = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const images = article.current?.querySelectorAll<HTMLImageElement>(
+      "img[data-oid], img[data-file]",
+    );
+    if (!images?.length) return;
+    const controller = new AbortController();
+    const urls: string[] = [];
+    let active = true;
+    const show = (img: HTMLImageElement) => {
+      const { oid, file } = img.dataset;
+      void (
+        file
+          ? imageAt(repo, sha!, file, controller.signal)
+          : localBlob(repo, oid, controller.signal)
+      )
+        .then((file) => {
+          if (!active) return;
+          if (img.dataset.svg) {
+            // Git blobs have no MIME type. Keep SVG in an image context,
+            // without creating a same-origin SVG document URL or inserting markup.
+            const reader = new FileReader();
+            reader.onload = () => {
+              if (active && typeof reader.result === "string") img.src = reader.result;
+            };
+            reader.readAsDataURL(file.slice(0, file.size, "image/svg+xml"));
+            return;
+          }
+          const url = URL.createObjectURL(file);
+          urls.push(url);
+          img.src = url;
+        })
+        .catch(() => img.removeAttribute("src"));
+    };
+    // Screenshots are often most of a README. Read each one from Git when it is about to be seen.
+    const near = new IntersectionObserver(
+      (seen) => {
+        for (const { isIntersecting, target } of seen) {
+          if (!isIntersecting) continue;
+          near.unobserve(target);
+          show(target as HTMLImageElement);
+        }
+      },
+      { rootMargin: "800px 0px" },
+    );
+    for (const img of images) near.observe(img);
+    return () => {
+      active = false;
+      near.disconnect();
+      controller.abort();
+      for (const url of urls) URL.revokeObjectURL(url);
+    };
+  }, [repo, html, mirror, sha]);
+  return (
+    <article
+      ref={article}
+      className="readme"
+      onClick={(event) => {
+        if (mirror) followHeadingLink(event);
+      }}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
+}
+
 export default function Readme({
   repo,
   branch,
@@ -139,50 +249,17 @@ export default function Readme({
     mirror ? loadMirrorReadme : loadReadme,
     mirror ? JSON.stringify([repo, mirror.head.sha]) : repo,
   );
-  const html = useMemo(
-    () =>
-      result.data &&
-      readmeContent(
-        result.data.html ?? marked.parse(result.data.markdown || "", { async: false }),
-        repo,
-        result.data.cachedAt ? null : branch,
-        mirror,
-      ),
-    [result.data, repo, branch, mirror],
-  );
-  const article = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (!mirror?.replica || !article.current) return;
-    const urls: string[] = [];
-    let active = true;
-    for (const img of article.current.querySelectorAll<HTMLImageElement>("img[data-oid]")) {
-      void localBlob(repo, img.dataset.oid)
-        .then((file) => {
-          if (!active) return;
-          const url = URL.createObjectURL(file);
-          urls.push(url);
-          img.src = url;
-        })
-        .catch(() => img.removeAttribute("src"));
-    }
-    return () => {
-      active = false;
-      for (const url of urls) URL.revokeObjectURL(url);
-    };
-  }, [repo, html, mirror]);
   if (result.loading || result.error) return <Notice resource={result} loading="Loading README…" />;
-  return html ? (
+  return result.data ? (
     <>
-      {result.data?.cachedAt && (
+      {result.data.cachedAt && (
         <p className="offline">Saved README · {result.data.cachedAt.slice(0, 10)}</p>
       )}
-      <article
-        ref={article}
-        className="readme"
-        onClick={(event) => {
-          if (mirror) followHeadingLink(event);
-        }}
-        dangerouslySetInnerHTML={{ __html: html }}
+      <Markdown
+        {...result.data}
+        repo={repo}
+        mirror={mirror}
+        branch={result.data.cachedAt ? null : branch}
       />
     </>
   ) : (

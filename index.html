@@ -117,20 +117,20 @@
           <div class="wrap">
             <div class="intro">
               <h1>The GitHub alternative <span>nobody owns.</span></h1>
-              <p>GitCommons is a peer-to-peer home for open source. Your code moves between peers as plain, signed Git, and any Radicle repository opens straight from its seeds. The community around it lives on Bitsocial. No company in the middle and no server holding your code.</p>
+              <p>Open a project, fix something and send a signed patch, all in your browser. No account, nothing to install.</p>
               <div class="actions">
-                <a class="primary" href="#/new">New repository</a>
-                <a class="subtle" href="#/join">Get from a peer</a>
+                <a class="primary" href="#/explore">Explore projects</a>
+                <a class="subtle" href="#/new">New repository</a>
               </div>
-              <p class="intro-note">Free software · Runs in your browser · Working prototype · <a href="#/rad">Browse Radicle</a></p>
+              <p class="intro-note">Working prototype · <a href="#/import">Import from GitHub</a></p>
             </div>
           </div>
         </section>
         <section class="l-section">
           <div class="wrap">
             <h2>Git is already decentralized. GitHub isn’t.</h2>
-            <p class="l-lead">Every clone of a Git repository is a complete copy, so the code was never what kept projects on GitHub. The lock-in is everything built around it: pull requests and issues, profiles and stars, discussions, sponsors and CI.</p>
-            <p class="l-lead">GitCommons rebuilds each of those layers on open peer-to-peer networks, so no company sits between a project and its community. Nobody can lock you out, sell your project or change the rules under you.</p>
+            <p class="l-lead">A full Git clone takes your code and history with you. Your pull requests, issues, discussions, stars, sponsors and CI stay on the platform.</p>
+            <p class="l-lead">In GitCommons you can submit a patch, review a revision and accept it as a Git commit. Keep the branch available to peers or bring a Bitsocial discussion into your project.</p>
           </div>
         </section>
         <section class="l-section">
@@ -141,27 +141,25 @@
         </section>
         <section class="l-section">
           <div class="wrap">
-            <h2>From first commit to first contributor, with no server in between.</h2>
+            <h2>From first commit to first contributor.</h2>
             <p class="l-lead">GitCommons runs entirely in your browser. There is nothing to install, and you can start without an account.</p>
             <ol>
-              <li><h3>Create</h3><p>Start a repository in your browser, import an existing branch, or copy any Radicle repository with its full history. Commits are real Git objects saved on your device, and the browser generates your publishing key.</p></li>
+              <li><h3>Create</h3><p>Start a repository in your browser, bring one from GitHub, or copy any Radicle repository. Every commit is a real Git object saved on your device.</p></li>
               <li><h3>Share</h3><p>Send an invite. Peers copy the full history straight from your browser over WebRTC, then follow every signed update you publish.</p></li>
-              <li><h3>Contribute</h3><p>Anyone can edit a file in the browser, preview the diff and send a patch, or fork the project under their own key.</p></li>
-              <li><h3>Discuss</h3><p>Questions, feedback and patch reviews go to the project’s Bitsocial community, readable in GitCommons or any Bitsocial client.</p></li>
+              <li><h3>Contribute</h3><p>Edit a file, preview the diff and submit a signed patch. Maintainers can request changes or accept it as a Git commit, and their reply comes back to you.</p></li>
+              <li><h3>Discuss</h3><p>Talk in the project’s Bitsocial community, from GitCommons or any other Bitsocial client.</p></li>
             </ol>
           </div>
         </section>
         <section class="l-section">
           <div class="wrap">
-            <h2>Built so you never depend on anyone, including us.</h2>
-            <p class="l-lead">A forge is only independent if leaving costs nothing. Every guarantee below works today in this prototype.</p>
+            <h2>Keep a copy you can use on your own.</h2>
+            <p class="l-lead">Your browser can hold the entire history of a branch. You choose when to share it and where to keep a backup.</p>
             <ul>
-              <li><h3>Signed history</h3><p>Every update carries the publisher’s Ed25519 signature. Peers reject rollbacks, rewritten history and key changes before anything touches their copy.</p></li>
-              <li><h3>Your key is your identity</h3><p>Start without signing up. The optional Bitsocial account stores only an encrypted copy of your key, so the service cannot use it, and you can download the key and leave at any time.</p></li>
-              <li><h3>Encrypted key backup</h3><p>Save your publishing key as a passphrase-encrypted file (AES-256-GCM) and restore it on another device, even offline.</p></li>
-              <li><h3>Always-on seeders</h3><p>Keep a repository reachable from an open tab, or run the headless seeder on any machine with one command. Anyone can seed.</p></li>
-              <li><h3>Works offline</h3><p>The app caches itself after your first visit. Repositories, drafts and keys stay in your browser.</p></li>
-              <li><h3>Leave with everything</h3><p>Download a Git bundle and git clone it anywhere, or download GitCommons itself and run your own copy.</p></li>
+              <li><h3>Signed updates</h3><p>Your browser checks the publisher’s signature and the Git history before it replaces your copy.</p></li>
+              <li><h3>Your key is your identity</h3><p>Start without signing up. Save your key as an encrypted file, or keep an encrypted copy with an optional account that you can leave at any time.</p></li>
+              <li><h3>Online without us</h3><p>Share from an open tab, or run the headless seeder on any machine with one command. Anyone can seed.</p></li>
+              <li><h3>Take your code with you</h3><p>Save a project offline, or download it as a Git bundle and clone it with ordinary Git.</p></li>
             </ul>
           </div>
         </section>
@@ -175,6 +173,10 @@
           <div class="wrap">
             <h2>Where GitCommons is going</h2>
             <p class="l-lead">GitCommons is the developer client in <a href="https://bitsocial.net/#master-plan-phase-5">Phase 5 of the Bitsocial master plan</a>. Each stage ships when the network underneath it is ready.</p>
+            <ol>
+              <li><h3>Push with ordinary Git</h3><p>An open source Git host that anyone can run, so git push and git clone work and a project stays online after you close the tab. The host never gets your publishing key.</p></li>
+              <li><h3>Stars and follows you can share</h3><p>Publish signed stars from your profile, follow developers and see which projects they star. No central list decides what you find.</p></li>
+            </ol>
             <p><a href="https://github.com/bitsocialnet/gitcommons">Read the source code and documents on GitHub</a></p>
           </div>
         </section>

@@ -1,5 +1,7 @@
 import type PKC from "@pkcprotocol/pkc-js";
 import type { AccountService } from "./bsip26.ts";
+import { normalizeForgeRpcUrl } from "./host.ts";
+export * from "./host.ts";
 
 /**
  * Bitsocial accounts and profile hosting on the default Forge RPC, ported from Seedit master
@@ -8,10 +10,7 @@ import type { AccountService } from "./bsip26.ts";
  *
  * The host only runs the profile community. The account keeps browsing and posting over its own
  * P2P client, and its key signs the profile's anchor record here, so the host never holds it.
- *
- * On by default. VITE_FORGE_RPC_URL names another host, or "off" disables accounts.
  */
-export const DEFAULT_FORGE_RPC_URL = "wss://rpc.bitsocialforge.com";
 
 export type ForgePkc = Awaited<ReturnType<typeof PKC>>;
 type ForgeRpcSettings = NonNullable<ForgePkc["clients"]["pkcRpcClients"][string]["settings"]>;
@@ -31,34 +30,6 @@ export type ForgeHosting = {
   browsingGuest?: true;
   bindings?: AccountBinding[];
   pending?: AccountBinding;
-};
-
-const isLoopback = (hostname: string) =>
-  hostname === "localhost" || hostname === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(hostname);
-
-export const normalizeForgeRpcUrl = (value: string) => {
-  const url = new URL(value.trim());
-  if (
-    (url.protocol !== "wss:" && !(url.protocol === "ws:" && isLoopback(url.hostname))) ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash ||
-    !/^\/*$/.test(url.pathname)
-  )
-    throw new Error("The account host must use a secure WebSocket URL without credentials or a path.");
-  return url.origin;
-};
-
-/** The default account host's RPC URL, or undefined when accounts are switched off or misconfigured. */
-export const getForgeRpcUrl = (): string | undefined => {
-  const configured = (import.meta.env?.VITE_FORGE_RPC_URL as string | undefined)?.trim();
-  if (configured === "off") return undefined;
-  try {
-    return normalizeForgeRpcUrl(configured || DEFAULT_FORGE_RPC_URL);
-  } catch {
-    return undefined;
-  }
 };
 
 export const readForgeHosting = (account: object | undefined): ForgeHosting => {

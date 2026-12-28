@@ -1,5 +1,7 @@
 import type { Config, Latest, Meta, ReadmeData, Route, Mirror } from "./types.ts";
+import type { Origin } from "./git/identity.ts";
 declare const __MIRRORS__: string[];
+declare const __PUBLIC_PROJECTS__: Record<string, Origin>;
 import seedit from "../examples/seedit/gitcommons.json" with { type: "json" };
 import fivechan from "../examples/5chan/gitcommons.json" with { type: "json" };
 import snapshots from "../examples/repository-snapshots.json" with { type: "json" };
@@ -12,8 +14,24 @@ export const mirrors =
   typeof __MIRRORS__ !== "undefined" ? __MIRRORS__ : ["bitsocialnet/gitcommons"];
 export const defaultRepo = mirrors[0] ?? "bitsocialnet/gitcommons";
 export const replicas = new Map<string, Mirror>();
-export const hasProject = (repo: string) => mirrors.includes(repo) || replicas.has(repo);
-export const projects = () => [...replicas.keys(), ...mirrors];
+export const savedSnapshots = new Map<string, Mirror>();
+// Pre-existing personal copies always keep their names and publishing keys.
+export const catalog =
+  mirrors.length || typeof __PUBLIC_PROJECTS__ === "undefined" ? {} : __PUBLIC_PROJECTS__;
+if (typeof document !== "undefined" && document.documentElement.hasAttribute("data-portable")) {
+  for (const [name, origin] of Object.entries(catalog)) {
+    if (origin.size > 8 * 1048576) delete catalog[name];
+  }
+}
+export const publicProject = (repo: string) =>
+  replicas.has(repo) || mirrors.includes(repo)
+    ? undefined
+    : (savedSnapshots.get(repo)?.snapshot?.origin ?? catalog[repo]);
+export const hasProject = (repo: string) =>
+  mirrors.includes(repo) || replicas.has(repo) || !!publicProject(repo);
+export const projects = () => [
+  ...new Set([...replicas.keys(), ...mirrors, ...Object.keys(catalog), ...savedSnapshots.keys()]),
+];
 export function mirrorHref(repo: string, tab = "files", rev?: string, path = "") {
   const base = "#/" + repo + "/" + tab;
   if (!rev && !path) return base;
@@ -21,6 +39,14 @@ export function mirrorHref(repo: string, tab = "files", rev?: string, path = "")
     "/",
   );
 }
+/** Opens the latest version of a file in the editor. Projects can link to it from their own pages. */
+export const editHref = (repo: string, path: string) =>
+  "#/" + repo + "/edit/" + path.split("/").map(encodeURIComponent).join("/");
+export const commitHref = (repo: string, sha: string) => "#/" + repo + "/commit/" + sha;
+export const hasTranslations = (repo: string) =>
+  !!publicProject(repo) && ["bitsocialnet/seedit", "bitsocialnet/5chan"].includes(repo);
+export const translationHref = (repo: string, language: string) =>
+  "#/" + repo + "/patches/translate/" + language;
 export const repoPattern = /^[a-z0-9](?:[a-z0-9-]{0,38})\/[a-z0-9_.-]{1,100}$/i;
 export const isRepo = (text: string) =>
   repoPattern.test(text) && ![".", ".."].includes(text.split("/")[1]);
@@ -41,7 +67,27 @@ export function parseRoute(hash: string): Route | null {
   const repo = (owner + "/" + name).toLowerCase();
   if (!hash.startsWith("#/") || !isRepo(repo) || !owner || !name) return null;
   const tab = section ?? (hasProject(repo) ? "files" : "discussions");
+  if (hasProject(repo) && tab === "commit")
+    return parts.length === 1 && /^[0-9a-f]{40}$/.test(parts[0])
+      ? { repo, tab: "history", id: parts[0] }
+      : null;
   if (hasProject(repo) && (tab === "issues" || tab === "patches")) {
+    if (
+      tab === "patches" &&
+      parts.length === 2 &&
+      parts[0] === "review" &&
+      /^[0-9a-f]{64}$/.test(parts[1]) &&
+      (publicProject(repo) || replicas.get(repo)?.replica?.signature)
+    )
+      return { repo, tab, review: parts[1] };
+    if (
+      tab === "patches" &&
+      hasTranslations(repo) &&
+      parts.length === 2 &&
+      parts[0] === "translate" &&
+      /^[a-z]{2,3}$/.test(parts[1])
+    )
+      return { repo, tab, language: parts[1] };
     if (
       tab === "patches" &&
       parts.length === 2 &&
@@ -52,14 +98,16 @@ export function parseRoute(hash: string): Route | null {
     if (parts.length > 1 || (parts.length && !/^[a-f0-9]{40}$/.test(parts[0]))) return null;
     return { repo, tab, id: parts[0] };
   }
-  if (hasProject(repo) && (tab === "files" || tab === "history")) {
-    const [rev, ...segments] = parts;
+  if (hasProject(repo) && (tab === "files" || tab === "history" || tab === "edit")) {
+    const [rev, ...segments] = tab === "edit" ? ["HEAD", ...parts] : parts;
     if (rev !== undefined && rev !== "HEAD" && !/^[0-9a-f]{40}$/.test(rev)) return null;
     try {
       const decoded = segments.map(decodeURIComponent);
       if (decoded.some((s) => !s || s === "." || s === ".." || s.includes("/") || s.includes("\0")))
         return null;
-      return { repo, tab, rev, path: decoded.join("/") };
+      const path = decoded.join("/");
+      if (tab !== "edit") return { repo, tab, rev, path };
+      return path ? { repo, tab: "files", rev, path, edit: true } : null;
     } catch {
       return null;
     }
@@ -90,9 +138,14 @@ export function parseManifest(input: unknown): Config {
       throw new Error("Expected resolutions keyed by discussion CID.");
     config.resolutions = {};
     for (const [cid, record] of Object.entries(records)) {
-      const { commit, release, releaseCommit } = (record || {}) as Record<string, unknown>;
+      const { title, commit, release, releaseCommit } = (record || {}) as Record<string, unknown>;
       if (
         !isCid(cid) ||
+        (title !== undefined &&
+          (typeof title !== "string" ||
+            !title.trim() ||
+            title.length > 160 ||
+            /[\x00-\x1f]/.test(title))) ||
         typeof commit !== "string" ||
         typeof releaseCommit !== "string" ||
         ![commit, releaseCommit].every(
@@ -102,7 +155,7 @@ export function parseManifest(input: unknown): Config {
         !/^[a-zA-Z0-9._+-]{1,80}$/.test(release)
       )
         throw new Error("Invalid resolution in gitcommons.json.");
-      config.resolutions[cid] = { commit, release, releaseCommit };
+      config.resolutions[cid] = { ...(title ? { title } : {}), commit, release, releaseCommit };
     }
   }
   return config;

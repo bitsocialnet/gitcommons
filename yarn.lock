@@ -4709,15 +4709,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"dompurify@npm:3.4.17":
-  version: 3.4.17
-  resolution: "dompurify@npm:3.4.17"
+"dompurify@npm:3.5.2":
+  version: 3.5.2
+  resolution: "dompurify@npm:3.5.2"
   dependencies:
     "@types/trusted-types": "npm:^2.0.7"
   dependenciesMeta:
     "@types/trusted-types":
       optional: true
-  checksum: 10c0/6a12251ef5e700fc91b6d96d33e9f8b5fd590c55276f632cf42d182c5808e9f48d5bef435ab26eac235dfcc05ed8fe95e1c8308dcc502bf1050e561f14d0361a
+  checksum: 10c0/58f591f15cda318f66917d35844ec119b99e00d03b0f3d1de28caf9f36baa36462fdc70199e1bdad321b7a6cce91db6197f7ea50d58292f9cf76de0ecc0c816c
   languageName: node
   linkType: hard
 
@@ -5209,8 +5209,9 @@ __metadata:
     "@types/yazl": "npm:^3"
     assert: "npm:2.1.0"
     diff: "npm:^8.0.3"
-    dompurify: "npm:3.4.17"
+    dompurify: "npm:3.5.2"
     hash-wasm: "npm:4.13.0"
+    highlight.js: "npm:11.13.0"
     idb: "npm:8.0.3"
     isomorphic-fetch: "npm:3.0.0"
     lucide-react: "npm:0.563.0"
@@ -5226,6 +5227,7 @@ __metadata:
     vite-plugin-node-polyfills: "npm:0.28.0"
     ws: "npm:8.21.0"
     yazl: "npm:3.3.1"
+    zod: "npm:4.6.7"
   languageName: unknown
   linkType: soft
 
@@ -5422,6 +5424,13 @@ __metadata:
     progress-events: "npm:^1.1.0"
     uint8arrays: "npm:^6.1.1"
   checksum: 10c0/a84dcadbd9049183d29f25f274d3ffaa6440e46a007bcd38bd5b28ae5b568df4aaeb35f3150195947c96b9cf9358757de6220f1951a10a4fe73a664a6b977ec1
+  languageName: node
+  linkType: hard
+
+"highlight.js@npm:11.13.0":
+  version: 11.13.0
+  resolution: "highlight.js@npm:11.13.0"
+  checksum: 10c0/ea37bb45b0c1c1b5e70b812e4d25a3b91bb8c629f6ceb30e1b7d0cd3bcafb8b1f2b851710e0c62abafaaeb6d1f639a8bed28fdfed8c473a77d18c3274a3188db
   languageName: node
   linkType: hard
 

@@ -18,6 +18,7 @@ test("offline reloads at a nested mount share one index and ignore unrelated tra
     URL,
     VERSION: "test",
     PRECACHE: ["index.html", "assets/code.js"],
+    LATER: ["assets/online.js"],
     caches: { open: async () => cache },
   });
   function match(path, mode = "navigate", method = "GET") {
@@ -70,6 +71,7 @@ test("the entry point loads from the network first and falls back to the cache o
     URL,
     VERSION: "test",
     PRECACHE: ["index.html", "assets/code.js"],
+    LATER: ["assets/online.js"],
     caches: { open: async () => cache },
     fetch: async (request) => {
       fetched.push(request.url);
@@ -88,4 +90,38 @@ test("the entry point loads from the network first and falls back to the cache o
   assert.deepEqual(fetched, [scope]);
   online = false;
   assert.equal(await match("./", "navigate"), "cached " + scope + "index.html");
+});
+
+test("installing skips online-only files, which are kept once something loads them", async () => {
+  const scope = "https://local.example/";
+  const handlers = {};
+  const stored = new Map();
+  const cache = {
+    addAll: async (requests) => requests.forEach(({ url }) => stored.set(url, "installed")),
+    match: async (url) => stored.get(url),
+    put: async (url) => stored.set(url, "kept"),
+  };
+  runInNewContext(readFileSync("scripts/service-worker.js", "utf8"), {
+    self: { registration: { scope }, addEventListener: (key, fn) => (handlers[key] = fn) },
+    URL,
+    Request,
+    VERSION: "test",
+    PRECACHE: ["index.html", "assets/code.js"],
+    LATER: ["assets/online.js"],
+    caches: { open: async () => cache },
+    fetch: async () => ({
+      ok: true,
+      // Hosts leave out the length of compressed files.
+      headers: new Headers({ "content-type": "text/javascript" }),
+      clone: () => ({}),
+    }),
+  });
+  let work;
+  handlers.install({ waitUntil: (promise) => (work = promise) });
+  await work;
+  assert.deepEqual([...stored.keys()], [scope + "index.html", scope + "assets/code.js"]);
+  const request = { url: scope + "assets/online.js", method: "GET", mode: "cors", headers: new Headers() };
+  handlers.fetch({ request, respondWith: (response) => (work = response) });
+  assert.equal((await work).ok, true);
+  assert.equal(stored.get(request.url), "kept");
 });
