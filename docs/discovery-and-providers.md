@@ -21,7 +21,7 @@ GitCommons has no company behind it, so no service gets a permanent place in it.
 | Feed and trending | Ranking projects and activity beyond the people you follow | Planned |
 | Search | Finding code and projects | Planned. Today search covers the public projects and one Radicle seed |
 | CI runners | Running checks on patches | Planned |
-| Star and follow counts | Totals across everyone | Planned, always with the method that produced them |
+| Graph | Star and follow totals across everyone | Planned, with [records anyone can check](#totals-come-from-a-graph-provider) |
 | Media | Images in discussions and READMEs | Planned, in the way other Bitsocial apps let people choose an image host |
 
 Bitsocial Forge may run some of these. It gets a line in the list like anyone else.
@@ -62,7 +62,9 @@ This is useful alone, before any network exists, which is why it came first.
 
 A star and a follow should be public statements signed by a person's own key and stored with their Bitsocial profile, a [BSIP-14](https://github.com/bitsocialnet/BSIPs) author community. Then any client can read them, no provider can add or remove one, and they survive GitCommons.
 
-Bitsocial has no follow record yet. [bitsocial-graph](https://github.com/bitsocialnet/bitsocial-graph) covers that work, and every Bitsocial app needs the same thing. GitCommons should use the shared format and not invent its own.
+**Stars and follows should be one shared format for every Bitsocial app.** A follow points at a person and a star points at a thing, but both are signed the same way, stored in the same place and removed the same way. One graph provider can then serve GitCommons, the Bitsocial social app and the rest, and a follow made in one app counts in the others.
+
+That format does not exist yet. [bitsocial-graph](https://github.com/bitsocialnet/bitsocial-graph) plans it for profiles and follows, but does not mention stars. GitCommons should propose adding them there and not invent its own format. One point to settle: that plan avoids timestamps on follows, while a star needs one, as described below.
 
 What a star has to contain:
 
@@ -79,9 +81,29 @@ Stars saved today identify a public project by `owner/name`. The app has to reso
 1. **"Starred by Ana and 3 others you follow."** This cannot be bought, because it only counts people the reader chose.
 2. **Activity from followed developers:** projects they started, stars they gave, patches accepted.
 3. **One step further out:** projects starred by several people followed by those you follow.
-4. **Totals from a provider,** labeled with who counted and how.
+4. **Totals from a [graph provider](#totals-come-from-a-graph-provider),** labeled with who counted and how.
 
 Ranking by raw totals comes last because keys are free. One person can create a thousand and star their own project. A provider can reduce that by weighing an account's age, its accepted patches and who follows it. It can publish the method. It cannot make the number objective.
+
+### Totals come from a graph provider
+
+A star lives in the profile of the person who gave it. Counting the stars of one project means reading every profile, which a browser cannot do. A graph provider reads them all and answers "how many".
+
+**A provider must supply the signed records behind each count.** A number alone is not enough. With the records:
+
+- Anyone can check that a provider did not invent a star.
+- A provider that misses some can be caught, and its answer can be combined with another's. For each person, the newest signed list wins, so a removed star does not come back.
+- Every answer says who counted, when, by which rules and how much of the network was read. This matches the [bitsocial-graph decision](https://github.com/bitsocialnet/bitsocial-graph/blob/master/DECISION.md#counts-and-inverse-indexing).
+
+The app checks a sample or asks for the full list when someone opens it. It does not download every record to show a number.
+
+**On screen there is one number,** from a good default. The provider is a setting that most people never open. Two honest providers with the same rules should show nearly the same raw count. They differ when they decide which accounts look fake, so a filtered count is labeled as one.
+
+A provider can be a company, a community or a program someone runs at home. It can use any storage, including a chain, as long as it returns the same signed records. The stars themselves stay in profiles and are not written to a chain.
+
+Later, people could pick a graph from a public list, as planned for feeds. A graph answers "who starred this". A feed decides what to show first. They are separate choices, and a feed can be built on any graph.
+
+**View counts are different.** A star is a signed statement. A view is not, so nobody can check a view count from outside. An app that shows views has to say whose number it is.
 
 ### New people who follow nobody
 
