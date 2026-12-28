@@ -25,6 +25,7 @@ Email sign-up is written but not usable on the public site yet, because the defa
 - [ ] `git push` and `git clone` work against a host that is online, and anyone can run that host with one command. A design and a localhost prototype exist.
 - [ ] One default host is running, with a limit on who can upload, a way to remove content and a contact address.
 - [ ] Each pilot project names a maintainer key, and a test patch from a stranger gets an answer within a day.
+- [ ] The patch inbox can survive a bad day: a maintainer can block a sender and clear submissions, and one person cannot fill its [256 places](patch-inbox.md#review-and-limits).
 - [ ] Sign-up works end to end on gitcommons.org, tested with a new address, or the log-in button is hidden.
 - [ ] Someone outside the team has sent a patch that was accepted.
 - [ ] A cold visit shows a real project in under five seconds on an ordinary phone, checked on a real iPhone and an Android phone. Reading, starring, editing, creating a repository, backing up a key and live discussions pass in WebKit 27.2, Firefox 156 and Chrome on a Mac (2026-12-28).
@@ -78,7 +79,7 @@ Not yet on the public site. Today you import a branch as a bundle, with a comman
 Others cannot reach the repository until someone with a copy comes back. Peers alone do not guarantee availability. Run the seeder on any machine that stays on, or use a host.
 
 **So it does depend on servers.**
-Some. The site is static files. Public trackers and STUN introduce browsers to each other, and Radicle pages come from public seeds. You can replace the trackers, the seed and the account service in settings, pair two browsers directly with no tracker or STUN, or download the app and serve it yourself. None of them holds your key or can change a signed repository.
+Some. The site is static files. Public trackers and STUN introduce browsers to each other, and Radicle pages come from public seeds. You can replace the trackers, the seed and the account service in settings, pair two browsers directly with no tracker or STUN, or download the app and serve it yourself. None of them can use your key or change a signed repository. If you sign up, the account service stores an encrypted copy of the key that only your password opens.
 
 **Who runs this, and who pays for it?**
 It is free software under GPL-3.0-or-later, developed by the Bitsocial project. Bitsocial Forge is a company from the same people. It runs the default account service and wants to earn money from optional hosted services that others can also offer.
@@ -120,7 +121,7 @@ Git object IDs do, because most repositories still use them. The publisher also 
 There are none. Stars are private to your browser today. Keys are free, so a raw count is easy to fake on any open network. Shared stars will start with the people you follow. See [discovery and providers](discovery-and-providers.md#stars-and-follows).
 
 **What stops spam patches?**
-Patches wait in the project's inbox and change nothing until the maintainer accepts one. The app limits their size. A public host or a busy project will need stronger limits, such as a challenge each project picks.
+Patches wait in the project's inbox and change nothing until the maintainer accepts one. Not much else yet. The app limits their size, but an inbox holds 256 submissions and has no moderation, so someone determined could fill it. The fix is a challenge each project picks, as Bitsocial communities already do, plus a way to clear submissions.
 
 **Will you mirror pull requests and issues from GitHub?**
 Not now. Copying the code is safe because Git makes both copies identical. Copying discussions would create two versions with no clear original.
