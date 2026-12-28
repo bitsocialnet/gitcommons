@@ -189,7 +189,7 @@ Quotas count bundle bytes. The host also keeps a Git copy of the current and pre
 
 **Admission.** Keys are free, so a per-key quota does not limit someone who makes many keys. A host therefore refuses every upload unless the operator names the publisher with `--allow <key>` or starts it with `--open`. A public host needs a real admission step, such as a Bitsocial account or payment, plus per-address rate limits at its proxy.
 
-**Deletion is designed but not built.** `git push --delete` should sign a statement naming the host, the repository and the last revision. The host then deletes the files and keeps that revision number, because the signature alone authorizes uploads and an old copy could otherwise be uploaded again. A newer revision would publish the repository again. An operator needs a separate block that the publisher cannot lift. Neither can recall copies that peers already hold.
+**Deleting a whole repository is designed but not built.** `git push --delete` removes a branch or tag, never the repository. Removing that should sign a statement naming the host, the repository and the last revision. The host then deletes the files and keeps that revision number, because the signature alone authorizes uploads and an old copy could otherwise be uploaded again. A newer revision would publish the repository again. An operator needs a separate block that the publisher cannot lift. Neither can recall copies that peers already hold.
 
 In the prototype an operator stops the host, deletes `<store>/<key>/<owner>/<repo>` and starts it without that key.
 
@@ -221,16 +221,23 @@ git push gitcommons main
 git clone http://127.0.0.1:8420/<key>/alice/grove.git
 ```
 
-The push also prints a `#/host/…` link. Append it to the address of any GitCommons installation to open the repository in a browser. Browsers block a public HTTPS site from reading a host on your own computer, or ask first, so use a local build.
+Publish a release and another branch in one push. Delete the branch when it is merged.
 
-`test/host.test.js` covers pushes, clones and refused uploads. `corepack yarn test:p2p` opens a pushed repository in new browser profiles with no publisher online.
+```sh
+git tag -a v1.0 -m "First release"
+git push gitcommons main v1.0 topic
+git push gitcommons --delete topic
+```
+
+The first push also prints a `#/host/…` link. Append it to the address of any GitCommons installation to open the repository in a browser. Browsers block a public HTTPS site from reading a host on your own computer, or ask first, so use a local build.
+
+`test/host.test.js` and `test/host-refs.test.js` cover pushes, clones and refused uploads. `corepack yarn test:p2p` opens a pushed repository in new browser profiles with no publisher online and switches between its branches and tags.
 
 ## Before a public host
 
 - **Key protection and backup.** The helper's key is a plain file. Add a passphrase, and import and export the browser's `.gckey` backup so one publisher can use both. Until then, a repository created in a browser can be published to a host from the browser only.
-- **Deletion and operator blocks**, as above.
+- **Deletion of repositories and operator blocks**, as above.
 - **Admission and rate limits** for a host open to strangers.
-- **Tags and more than one branch.** A signed revision covers one branch, so releases cannot be pushed. This is the largest gap for ordinary Git use and needs a new signed format, not a change to the host.
 - **Install without a checkout.** The helper needs Node and this repository. Package it separately.
 - **Patches.** The host does not carry the [patch inbox](patch-inbox.md). `corepack yarn seed --patches` still does.
 - **Faster checks.** Each push re-checks the whole history on both sides. On a laptop with 5chan's 4,401 commits (73 MB), the first push took 12 seconds, a one-line update sent 536 bytes but took 16 seconds, and a clone took 1 second. The host used about 900 MB of memory. Checking only new objects against an already verified copy would fix this.

@@ -112,7 +112,7 @@ There is no global upload. The site lists a short set of projects it chooses, a 
 No. Anyone with the invite can read and share it, and a repository on a host is public.
 
 **How big can a repository be?**
-128 MiB for the bundle, 64 MiB per file and 150,000 objects. It suits small and medium projects. LFS, tags and submodule contents are not transferred.
+128 MiB for the bundle, 64 MiB per file and 150,000 objects. It suits small and medium projects. A repository can have up to 2,000 branches and tags. LFS and submodule contents are not transferred, and the copies of GitHub projects on the site have the default branch only.
 
 **You use SHA-1?**
 Git object IDs do, because most repositories still use them. The publisher also signs a SHA-256 of the whole bundle, so a transfer cannot be swapped even if two objects share a SHA-1.

@@ -91,6 +91,9 @@ function ImportSteps({ repo }: { repo: string }) {
       </Command>
       <p>From a checkout you already have</p>
       <Command>{`git bundle create project.bundle HEAD "$(git symbolic-ref HEAD)"`}</Command>
+      <p>
+        To bring releases too, add <code>--tags</code> to the end.
+      </p>
     </>
   );
 }

@@ -145,14 +145,13 @@ export async function hostTests({ browser, client, click, url, dir, local, proce
     for (const [size, width] of [["desktop", 1280], ["phone", 390]])
       for (const colorScheme of ["light", "dark"]) {
         await switching.setViewportSize({ width, height: 900 });
-        await switching.emulateMedia({ colorScheme });
-        await switching.waitForTimeout(300);
+        // The app follows the system only when it loads.
+        await switching.evaluate((theme) => (document.documentElement.dataset.theme = theme), colorScheme);
         await switching.screenshot({ path: join(shots, ["refs", name, size, colorScheme].join("-") + ".png") });
         const wide = await switching.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         assert.ok(wide <= 0, name + " is wider than the window at " + width);
       }
     await switching.setViewportSize({ width: 1280, height: 720 });
-    await switching.emulateMedia({ colorScheme: null });
   };
   assert.deepEqual(await picker.locator("option").allTextContents(), ["main", "topic/next", "v1.0"]);
   assert.equal(await picker.inputValue(), "branch:main");
@@ -220,6 +219,43 @@ export async function hostTests({ browser, client, click, url, dir, local, proce
   await at("A second commit.");
   await switching.context().close();
   console.log("Passed switching between two branches and a tag in a fresh browser");
+
+  // Bundles bring tags into the browser. A later one may leave them out.
+  const importer = await visitor("");
+  async function bring(...refs) {
+    const file = join(home, "import.bundle");
+    await git("bundle", "create", "-q", file, "HEAD", "refs/heads/main", ...refs);
+    await importer.goto(url + "#/import");
+    await importer.locator("[name=repo]").fill("ivy/hedge");
+    await importer.locator("[name=bundle]").setInputFiles(file);
+    await button(importer, "Import bundle").click();
+  }
+  const listed = importer.getByLabel("Branch or tag", { exact: true }).locator("option");
+  await bring("--tags");
+  await listed.getByText("v1.0").waitFor({ state: "attached" });
+  await writeFile(join(work, "README.md"), "# Grove\n\nA third commit.\n");
+  await git("commit", "-qam", "Update the guide again");
+  await bring();
+  await importer.locator("article").filter({ hasText: "A third commit." }).waitFor();
+  assert.deepEqual(await listed.allTextContents(), ["main", "v1.0"]);
+  await git("tag", "-f", "v1.0", "main");
+  await bring("--tags");
+  await importer.getByRole("alert").filter({ hasText: /tag v1\.0 cannot be moved/ }).waitFor();
+  // An edit in the browser moves the default branch and keeps the tag.
+  await importer.goto(url + "#/ivy/hedge/files/HEAD/README.md");
+  await click(importer, "Edit file");
+  await importer.getByLabel("File contents").fill("# Grove\n\nEdited in the browser.\n");
+  await click(importer, "Preview changes");
+  await click(importer, "Commit to local branch");
+  await importer.locator("[name=author]").fill("Ivy");
+  await click(importer, "Save local commit");
+  await button(importer, "Edit file").waitFor();
+  await importer.goto(url + "#/ivy/hedge/files/tag:v1.0/README.md");
+  await importer.locator("article").filter({ hasText: "Pushed from the command line." }).waitFor();
+  await importer.goto(url + "#/ivy/hedge");
+  await importer.locator("article").filter({ hasText: "Edited in the browser." }).waitFor();
+  await importer.context().close();
+  console.log("Passed importing, updating and editing a repository with a tag");
 
   // A repository, invite and backup that a released version made.
   const older = JSON.parse(await readFile("test/fixtures/single-branch.json", "utf8"));
