@@ -2940,6 +2940,7 @@ dialog.sign-in {
   min-width: 36px;
 }
 .empty-stars {
+  margin-bottom: 40px;
   display: grid;
   justify-items: start;
   gap: 16px;
