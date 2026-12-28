@@ -3,7 +3,7 @@
 // expect, and nothing a host returns is used before its signature is checked.
 import { isRepo } from "../project.ts";
 import { compatible, descriptor, digest, parseDescriptor, verify, type Origin } from "./identity.ts";
-import { check, headerEnd, HEADS, MAX_HEADER, parseRefList, type Ref } from "./pack.ts";
+import { check, headerEnd, HEADS, MAX_HEADER, MAX_REFS, parseRefList, type Ref } from "./pack.ts";
 import { deltaPlan, missingBytes, recordsStart, type Seed } from "./sync.ts";
 
 export type Hosted = { host: string; publicKey: string; repo: string };
@@ -117,8 +117,9 @@ export async function readRefs(
   const response = await request(base(target) + "/refs/" + refs.digest, { signal });
   if (response.status === 404) return undefined;
   await accepted(response);
-  // Annotated tags take two lines.
-  const list = await (await read(response, 2 * MAX_HEADER)).arrayBuffer();
+  // An annotated tag takes one line in the bundle header and two here. The second
+  // is 3 bytes longer, so every list that fits the header can be read.
+  const list = await (await read(response, 2 * MAX_HEADER + 3 * MAX_REFS)).arrayBuffer();
   check(
     (await digest(list)) === refs.digest,
     "The host returned branches and tags that the publisher did not sign.",
@@ -148,11 +149,13 @@ async function range(
   check(part.size === end - start, "The download was interrupted. Try again.");
   return part;
 }
-// Usually a few lines. A long list of tags takes a second request.
+// The bundle header and the 12-byte pack header after it, usually a few lines.
+// A long list of tags takes a second request.
 async function opening(target: Hosted, origin: Origin, signal?: AbortSignal) {
   const first = await range(target, origin, 0, Math.min(16384, origin.size), signal);
-  if (headerEnd(new Uint8Array(await first.arrayBuffer()))) return first;
-  return range(target, origin, 0, Math.min(MAX_HEADER, origin.size), signal);
+  const end = headerEnd(new Uint8Array(await first.arrayBuffer()));
+  if (end && end + 12 <= first.size) return first;
+  return range(target, origin, 0, Math.min(MAX_HEADER + 12, origin.size), signal);
 }
 
 // The result is unverified. Pass it to checkedBundle or the import worker.

@@ -290,6 +290,8 @@ test("bundles list a limited number of valid names that lead to commits", async 
   assert.throws(() => parse(["refs/heads/main", "refs/heads/next", ...many]), /up to 2,000/);
   const long = Array.from({ length: 1900 }, (_, i) => "refs/tags/" + "x".repeat(200) + i);
   assert.throws(() => parse(["refs/heads/main", ...long]), /too many branches and tags/);
+  parse(["refs/heads/" + "é".repeat(512), "refs/tags/" + "x".repeat(1024)]);
+  assert.throws(() => parse(["refs/heads/main", "refs/tags/x" + "é".repeat(512)]), /up to 1,024 bytes/);
   for (const names of [
     ["refs/heads/main", "refs/heads/main"],
     ["refs/heads/main", "refs/heads/main/x"],

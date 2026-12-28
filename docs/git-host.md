@@ -126,7 +126,7 @@ Deleting a name also removes the objects that only it reached. When there are an
 
 ### Limits
 
-- 2,000 branches and tags, with a list of up to 256 KiB. The limits for bundles and objects cover all of them together.
+- 2,000 branches and tags, with a list of up to 256 KiB and names of up to 1,024 bytes. The limits for bundles and objects cover all of them together.
 - Tags must lead to a commit, directly or through up to 8 tag objects. Git also allows tags on files and directories, which are refused.
 - Notes, pull request refs and other namespaces are refused.
 - Tag objects are stored byte for byte, so `git tag -v` still works on a clone. GitCommons does not check or show those signatures.

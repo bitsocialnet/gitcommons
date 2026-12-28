@@ -58,6 +58,9 @@ export function checkRefs<T extends RefName>(refs: T[]): T[] {
   check(names.size === refs.length, "A branch or tag is listed twice.");
   for (const { name } of refs) {
     check(isRefName(name), "Invalid branch or tag name.");
+    // As for the default branch. Links hold no more, and Git cannot list names over 64 KiB.
+    const short = name.slice(name.indexOf("/", 5) + 1);
+    check(encoder.encode(short).length <= 1024, "Branch and tag names can have up to 1,024 bytes.");
     for (let cut = name.lastIndexOf("/"); cut > 0; cut = name.lastIndexOf("/", cut - 1))
       check(!names.has(name.slice(0, cut)), "Git cannot store both " + name.slice(0, cut) + " and " + name + ".");
   }

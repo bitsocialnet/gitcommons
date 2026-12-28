@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { cloneUrl, publish, readBranch, readHosted, readRefs } from "../src/git/host.ts";
 import { digest, signBranch } from "../src/git/identity.ts";
-import { bundleHeader, refList, writeHeader } from "../src/git/pack.ts";
+import { bundleHeader, MAX_HEADER, MAX_REFS, refList, writeHeader } from "../src/git/pack.ts";
 import { checkedBundle, seedFile } from "../src/git/sync.ts";
 import { hosted, put, setup } from "./host-setup.js";
 
@@ -245,6 +245,55 @@ test("a long list of tags updates in small steps and moves to another host uncha
     assert.match(err, /up to 2,000 branches and tags/);
   }
   assert.deepEqual((await hosted(target)).origin, two.origin);
+});
+
+test("the longest lists that can be signed can also be read and updated", async (t) => {
+  const id = "a".repeat(40);
+  const main = { name: "refs/heads/main", id, commit: id };
+  // Annotated tags whose names make the bundle header exactly this long.
+  const listed = (size, tags) => {
+    let left = size - writeHeader(id, [main]).length;
+    return [main, ...Array.from({ length: tags }, (_, i) => {
+      const line = Math.ceil(left / (tags - i));
+      left -= line;
+      const name = ("refs/tags/" + String(i).padStart(4, "0")).padEnd(line - 42, "x");
+      return { name, id: "b".repeat(40), commit: id };
+    })];
+  };
+  let body;
+  const server = createServer((req, res) => {
+    const [start, end] = (/^bytes=(\d+)-(\d+)$/.exec(req.headers.range) ?? [0, 0, body.length - 1]).slice(1).map(Number);
+    res.writeHead(req.headers.range ? 206 : 200, {
+      "Content-Range": "bytes " + start + "-" + end + "/" + body.length,
+    });
+    res.end(body.subarray(start, end + 1));
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  t.after(() => server.close());
+  const target = {
+    host: "http://127.0.0.1:" + server.address().port,
+    publicKey: "c".repeat(64),
+    repo: "alice/grove",
+  };
+
+  const refs = listed(MAX_HEADER, MAX_REFS - 1);
+  const header = (refs) => bundleHeader(new TextEncoder().encode(writeHeader(id, refs)));
+  assert.equal(header(refs).refs.length, MAX_REFS);
+  assert.throws(() => header(listed(MAX_HEADER + 1, MAX_REFS - 1)), /Choose a complete|too many/);
+  body = Buffer.from(refList(refs));
+  assert.deepEqual(await readRefs(target, { refs: { digest: await digest(body) } }), refs);
+
+  // An update needs the 12-byte pack header too, wherever the bundle header ends.
+  const pack = (records) => "PACK".padEnd(12, "0") + records + "checksum".padEnd(20, "0");
+  const origin = { ...target, branch: "main", key: "d".repeat(48) };
+  const old = Buffer.from(writeHeader(id, [main]) + pack("old records"));
+  const saved = { origin: { ...origin, seq: 1, size: old.length }, bundle: new Blob([old]) };
+  for (const size of [16372, 16373, 16384, 16385, MAX_HEADER - 12, MAX_HEADER - 11, MAX_HEADER]) {
+    body = Buffer.from(writeHeader(id, listed(size, size > 20000 ? 1500 : 80)) + pack("old records, new records"));
+    const next = { ...origin, seq: 2, size: body.length, refs: { records: 1 } };
+    const { bundle } = await readHosted(target, next, saved);
+    assert.equal(Buffer.from(await bundle.arrayBuffer()).equals(body), true, size + " bytes");
+  }
 });
 
 test("the helper refuses a host that hides or invents a branch or tag", async (t) => {
