@@ -11,7 +11,7 @@ import { checkInvite, verify } from "./identity.ts";
 import { seedFile } from "./sync.ts";
 import { useSession, setPinned } from "./pins.ts";
 import { MAX_BUNDLE } from "./pack.ts";
-import { cloneUrl, hostName, hostRoute, parseHostRoute, publish, readBranch, readHosted, type Hosted } from "./host.ts";
+import { canHost, cloneUrl, hostName, hostRoute, parseHostRoute, publish, readBranch, readHosted, type Hosted } from "./host.ts";
 import { useHost } from "./use-host.ts";
 
 function message(e: unknown) {
@@ -249,6 +249,13 @@ function PublishToHost({ repo, host }: { repo: string; host?: string }) {
         Settings.
       </p>
     );
+  if (!canHost(repo))
+    return (
+      <p>
+        {hostName(host)} cannot serve a name that ends in .git. Create or import the repository
+        under another name to publish it there.
+      </p>
+    );
   async function start(host: string) {
     const controller = new AbortController();
     active.current = controller;
@@ -308,9 +315,16 @@ function TransferPage({ invite, sender, from }: { invite: Invite; sender: boolea
   const [stats, setStats] = useState({ bytes: 0, peers: 0, current: 0 });
   const [running, setRunning] = useState(false);
   const [saved, setSaved] = useState(false);
+  // Where this repository can be downloaded without a peer.
+  const source = !sender && !invite.offer && canHost(repo) ? host : undefined;
   const active = useRef<AbortController | null>(null);
+  const fromHost = useRef(false);
   const accept = useRef<((code: string) => Promise<void>) | undefined>(undefined);
   useEffect(() => () => active.current?.abort(), []);
+  // Off applies at once, also to a download that has already started.
+  useEffect(() => {
+    if (selected.off && running && fromHost.current) stop();
+  }, [selected.off]);
   useEffect(() => {
     let cancelled = false;
     verify(invite)
@@ -360,6 +374,7 @@ function TransferPage({ invite, sender, from }: { invite: Invite; sender: boolea
     const controller = new AbortController(),
       signal = controller.signal;
     active.current = controller;
+    fromHost.current = mode === "host";
     const fail = (reason: string) => {
       if (!signal.aborted) {
         stop();
@@ -544,9 +559,9 @@ function TransferPage({ invite, sender, from }: { invite: Invite; sender: boolea
                   same branch can replace it.
                 </p>
               )}
-              {!sender && !invite.offer && host && (
+              {source && (
                 <p>
-                  {hostName(host)} can send the repository now. It sees your network address. This
+                  {hostName(source)} can send the repository now. It sees your network address. This
                   browser checks the publisher’s signature and every Git object.
                 </p>
               )}
@@ -561,14 +576,14 @@ function TransferPage({ invite, sender, from }: { invite: Invite; sender: boolea
               )}
               {valid && (
                 <div className="actions">
-                  {!sender && !invite.offer && host && (
+                  {source && (
                     <button className="primary" onClick={() => start("host")}>
-                      <Download size={16} /> Get from {hostName(host)}
+                      <Download size={16} /> Get from {hostName(source)}
                     </button>
                   )}
                   {!invite.offer && !session && (
                     <button
-                      className={!sender && host ? "subtle" : "primary"}
+                      className={source ? "subtle" : "primary"}
                       onClick={() => start("peers")}
                     >
                       <Radio size={16} />

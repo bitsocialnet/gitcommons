@@ -38,9 +38,11 @@ export function hostRoute({ host, publicKey, repo }: Hosted) {
   return "#/host/" + shown + "/" + publicKey + "/" + repo;
 }
 
+// Git's own addresses end in .git, so a host cannot serve a name that does.
+export const canHost = (repo: string) => isRepo(repo) && !repo.endsWith(".git");
 function hosted(host: string, publicKey: string, path: string): Hosted | undefined {
   const repo = path.toLowerCase();
-  return isRepo(repo) && !repo.endsWith(".git")
+  return canHost(repo)
     ? { host: hostOrigin(host), publicKey, repo }
     : undefined;
 }

@@ -58,7 +58,7 @@ A plain `git push https://…` is refused with instructions for installing the h
 https://host.example/<publisher key>/alice/grove.git
 ```
 
-The 64-character key is part of the path. A host has no route for `alice/grove` alone, does not list repositories, and stores two publishers' `alice/grove` separately.
+The 64-character key is part of the path. A host has no route for `alice/grove` alone, does not list repositories, and stores two publishers' `alice/grove` separately. A name that itself ends in `.git` cannot be hosted, because Git's own addresses use that ending.
 
 The three ways to read a repository check different things.
 

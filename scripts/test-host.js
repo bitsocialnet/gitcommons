@@ -139,11 +139,44 @@ export async function hostTests({ browser, client, click, url, dir, local, proce
   assert.match(command, /^git clone http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{64}\/robin\/meadow\.git$/);
   await git(...command.split(" ").slice(1), "meadow");
   const meadow = await git("-C", "meadow", "rev-parse", "HEAD");
+  // Git's own addresses end in .git, so a host cannot serve a name that does.
+  const suffixed = await visitor("#/new");
+  await suffixed.locator("[name=repo]").fill("robin/notes.git");
+  await suffixed.locator("[name=author]").fill("Robin");
+  await suffixed.locator("[name=readme]").fill("# Notes\n");
+  await click(suffixed, "Create repository");
+  await suffixed.waitForSelector(".file-list");
+  await chooseHost(suffixed, host);
+  await click(suffixed, "Share with peers");
+  await suffixed.getByText(/cannot serve a name that ends in/).waitFor();
+  assert.equal(await button(suffixed, "Publish to " + name).count(), 0);
+  await suffixed.context().close();
   const [, , , publisher] = link.slice(link.indexOf("#")).split("/");
   const later = await visitor(link.slice(url.length));
   await fetchFrom(later, { publicKey: publisher }, meadow);
   await later.context().close();
   console.log("Passed a browser repository published to the host after its last tab closed");
+
+  // Turning hosts off also stops a download that has already started.
+  const invited = await visitor(invitePath(await readBranch(target)));
+  await chooseHost(invited, host);
+  let release;
+  const held = new Promise((done) => (release = done));
+  await invited.route(host + "/**/branch", async (route) => {
+    await held;
+    await route.continue().catch(() => {});
+  });
+  await button(invited, "Get from " + name).click();
+  await invited.getByText("Checking " + name + "…").waitFor();
+  await chooseHost(invited, "off");
+  const late = [];
+  invited.on("request", (request) => late.push(request.url()));
+  release();
+  await button(invited, "Connect to peers").waitFor();
+  await new Promise((done) => setTimeout(done, 500));
+  assert.deepEqual(late, []);
+  await invited.context().close();
+  console.log("Passed turning hosts off during a download");
 
   // Existing peer invites reach the same host over WebRTC, without HTTPS.
   const peer = await client();
