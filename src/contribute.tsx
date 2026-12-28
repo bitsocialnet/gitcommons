@@ -340,6 +340,11 @@ export function EditableFile({
   const [busy, setBusy] = useState(false);
   // Discarding a draft invalidates any preview still being generated from it.
   const request = useRef(0);
+  const editor = useRef<HTMLElement>(null);
+  // An edit link is about the file, so skip past the project heading.
+  useEffect(() => {
+    if (open) editor.current?.scrollIntoView();
+  }, [open]);
   const original = before.replaceAll("\r\n", "\n");
   const prior = previous?.edit;
   const proposed =
@@ -429,7 +434,7 @@ export function EditableFile({
       </>
     );
   return (
-    <section className="editor">
+    <section className="editor" ref={editor}>
       <div className="actions">
         <strong>Edit file</strong>
         <small>

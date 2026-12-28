@@ -2764,6 +2764,7 @@ dialog.sign-in {
 .rad-explore {
   display: grid;
   gap: 20px;
+  margin-bottom: 54px;
 }
 .rad-explore-head {
   display: flex;

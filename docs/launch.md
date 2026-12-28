@@ -27,7 +27,7 @@ Email sign-up is written but not usable on the public site yet, because the defa
 - [ ] Each pilot project names a maintainer key, and a test patch from a stranger gets an answer within a day.
 - [ ] Sign-up works end to end on gitcommons.org, tested with a new address, or the log-in button is hidden.
 - [ ] Someone outside the team has sent a patch that was accepted.
-- [ ] A cold visit shows a real project in under five seconds on an ordinary phone, checked on Safari and Android as well as Chrome.
+- [ ] A cold visit shows a real project in under five seconds on an ordinary phone, checked on a real iPhone and an Android phone. Reading, starring, editing, creating a repository, backing up a key and live discussions pass in WebKit 27.2, Firefox 156 and Chrome on a Mac (2026-12-28).
 - [ ] The person posting can stay for the whole day to answer and fix.
 
 Stars that other people can see, a feed ranked across projects, search and CI are **not** on this list. They make GitCommons better, but no one refuses to try a forge for lack of them. The first item is different: "can I push to it?" is the first thing a developer will try.
@@ -99,7 +99,7 @@ A project uses its Bitsocial community for questions and bug reports, and GitCom
 You know which key published the branch and that later updates come from the same key. That does not prove who owns the name, and it does not verify each author. Compare the publisher key with a source you trust the first time.
 
 **Is it safe to keep a signing key in a browser?**
-It is as safe as the site that serves the app. The key is stored as non-exportable, but code served from the same address could still use it or create a backup of it. If that is not acceptable, download the app and serve it from an address you control.
+It is as safe as the site that serves the app. The key is stored as non-exportable, and a content security policy stops injected scripts. Whoever controls the address could still serve code that uses the key or creates a backup of it. If that is not acceptable, download the app and serve it from an address you control.
 
 **Do you expose my IP address?**
 Peer connections do, as in any WebRTC app. Peers and the trackers that introduce them can see it. Reading a public project uses only the site. Reading a Radicle repository contacts its seed.
