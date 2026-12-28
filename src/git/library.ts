@@ -158,7 +158,8 @@ export async function save(
   try {
     const tx = db.transaction(["projects", "copies", "owners", "vaults", "messages"], "readwrite");
     const projects = tx.objectStore("projects");
-    const current = (await projects.get(repo))?.replica;
+    const stored = await projects.get(repo);
+    const current = stored?.replica;
     const next = copy.project.replica!;
     if (
       current?.publisher !== previous?.project.replica?.publisher ||
@@ -166,7 +167,10 @@ export async function save(
       current?.digest !== previous?.project.replica?.digest
     )
       throw new Error("This copy changed during verification. Reload and retry.");
-    if (current?.signature) checkAdvance(current, next, copy.roots);
+    if (current?.signature) {
+      const commits = new Map(copy.history.map((commit) => [commit.sha, commit]));
+      checkAdvance(current, next, { refs: copy.project.refs ?? [], commits }, stored?.refs);
+    }
     if (
       current &&
       (!copy.roots.has(current.head) ||

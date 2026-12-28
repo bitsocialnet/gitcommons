@@ -8,7 +8,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, openAsBlob } from "node:fs";
-import { mkdir, readdir, rename, rm } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Worker } from "node:worker_threads";
@@ -42,8 +42,10 @@ export const gitEnv = {
   GIT_NO_REPLACE_OBJECTS: "1",
 };
 async function git(args, input) {
-  const child = spawn("git", args, { env: gitEnv, stdio: ["pipe", "ignore", "pipe"] });
+  const child = spawn("git", args, { env: gitEnv, stdio: ["pipe", "pipe", "pipe"] });
   let reason = "";
+  let output = "";
+  child.stdout.setEncoding("utf8").on("data", (data) => (output += data));
   child.stderr.on("data", (data) => (reason = (reason + data).slice(-500)));
   const closed = new Promise((resolve) => {
     child.on("error", (e) => resolve(e.message));
@@ -51,7 +53,8 @@ async function git(args, input) {
   });
   if (input) await pipeline(input, child.stdin).catch(() => {});
   else child.stdin.end();
-  if ((await closed) !== 0) throw new Error("Git could not store this branch. " + reason.trim());
+  if ((await closed) !== 0) throw new Error("Git could not store this repository. " + reason.trim());
+  return output;
 }
 
 // These files were verified before they were renamed into place.
@@ -73,9 +76,9 @@ function verifyUpload(data) {
       reject(new Refused(422, "This history takes too long to verify."));
       void worker.terminate();
     }, VERIFY_MS);
-    worker.once("message", ({ error, pack }) => {
+    worker.once("message", ({ error, ...checked }) => {
       if (error) reject(new Refused(422, error));
-      else resolve(pack);
+      else resolve(checked);
     });
     worker.once("error", (e) => reject(new Refused(422, e.message)));
     worker.once("exit", () => {
@@ -114,6 +117,18 @@ export async function openStore({ directory, allow = [], open: anyone = false, q
     } catch (e) {
       if (e.code === "ENOENT") return undefined;
       throw e;
+    }
+  }
+
+  // The signed list of branches and tags is what Git itself prints.
+  async function refs(id, digest) {
+    const seed = await read(id);
+    if (seed?.origin.refs?.digest !== digest) return undefined;
+    const copy = borrow(id, seed.origin.digest);
+    try {
+      return await git(["-C", copy.path, "show-ref", "--dereference"]);
+    } finally {
+      copy.release();
     }
   }
 
@@ -190,7 +205,7 @@ export async function openStore({ directory, allow = [], open: anyone = false, q
         checkRoom(id, origin.size);
         const seed = join(work, "repository.gcseed");
         const bare = join(work, "git");
-        const pack = await verifyUpload({
+        const { pack, refs } = await verifyUpload({
           line: descriptor(origin),
           wire,
           saved: old && seedPath(id),
@@ -200,7 +215,7 @@ export async function openStore({ directory, allow = [], open: anyone = false, q
         await answer(422, async () => {
           await git(["init", "--quiet", "--bare", "--template=", "--initial-branch=" + origin.branch, bare]);
           await git(["-C", bare, "index-pack", "--stdin"], createReadStream(seed, { start: pack }));
-          await git(["-C", bare, "update-ref", "refs/heads/" + origin.branch, origin.head]);
+          await writeFile(join(bare, "packed-refs"), refs);
         });
         const copies = join(folder(id), "git");
         await mkdir(copies, { recursive: true, mode: 0o700 });
@@ -250,6 +265,7 @@ export async function openStore({ directory, allow = [], open: anyone = false, q
   }
   return {
     read,
+    refs,
     receive,
     borrow,
     list: () =>

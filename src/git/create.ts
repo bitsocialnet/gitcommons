@@ -1,13 +1,24 @@
 import pako from "pako";
 import { hexToBytes } from "@noble/hashes/utils.js";
-import { objectId, bundleHeader, readObject, check } from "./pack.ts";
+import {
+  check,
+  HEADS,
+  mergeRefs,
+  objectId,
+  readObject,
+  writeHeader,
+  type Index,
+  type Kind,
+  type RefName,
+} from "./pack.ts";
 import { parseTree } from "./graph.ts";
+import { recordsStart } from "./sync.ts";
 import type { Replica } from "./library.ts";
 import { createPatch, editable, type Edit } from "../patch.ts";
 import type { Submission } from "../inbox/messages.ts";
+import type { Mirror } from "../types.ts";
 
 const encode = (s: string) => new TextEncoder().encode(s);
-type Kind = "commit" | "tree" | "blob";
 function header(code: number, size: number) {
   let n = size;
   const bytes = [(code << 4) | (n & 15)];
@@ -19,12 +30,15 @@ function header(code: number, size: number) {
   }
   return new Uint8Array(bytes);
 }
-function builder(copy?: Replica) {
+/** Every branch and tag of a saved copy. */
+export const savedRefs = ({ refs, defaultBranch, head }: Pick<Mirror, "refs" | "defaultBranch" | "head">) =>
+  refs ?? [{ name: HEADS + defaultBranch, id: head.sha, commit: head.sha }];
+function builder(copy?: Pick<Replica, "index" | "bundle" | "project">) {
   const added = new Map<string, BlobPart[]>();
   function add(type: Kind, body: Uint8Array) {
     const id = objectId(type, body);
     if (!copy?.index.has(id) && !added.has(id)) {
-      const code = { commit: 1, tree: 2, blob: 3 }[type];
+      const code = { commit: 1, tree: 2, blob: 3, tag: 4 }[type];
       added.set(id, [header(code, body.length), new Uint8Array(pako.deflate(body))]);
     }
     return id;
@@ -63,30 +77,25 @@ function builder(copy?: Replica) {
           "\n",
       ),
     );
-    return finish(head);
+    const branch = { name: HEADS + (copy?.project.defaultBranch ?? "main"), id: head };
+    return finish(head, mergeRefs(copy ? savedRefs(copy.project) : [], [branch]));
   }
-  async function finish(head: string) {
+  async function finish(head: string, refs: RefName[]) {
     const count = new DataView(new ArrayBuffer(4));
     count.setUint32(0, (copy?.index.size ?? 0) + added.size);
     // Existing delta offsets are relative to other records, so the old
     // compressed records can be reused verbatim between header and trailer.
     const previous = copy?.bundle;
-    const offset = previous
-      ? bundleHeader(new Uint8Array(await previous.slice(0, 16384).arrayBuffer())).offset
-      : 0;
+    const start = previous && (await recordsStart(previous));
     const pack = new Blob([
       encode("PACK"),
       new Uint8Array([0, 0, 0, 2]),
       count.buffer,
-      previous?.slice(offset + 12, -20) ?? "",
+      previous?.slice(start, -20) ?? "",
       ...[...added.values()].flat(),
     ]);
     const sum = await crypto.subtle.digest("SHA-1", await pack.arrayBuffer());
-    const branch = copy?.project.defaultBranch ?? "main";
-    return new Blob(
-      ["# v2 git bundle\n" + head + " HEAD\n" + head + " refs/heads/" + branch + "\n\n", pack, sum],
-      { type: "application/octet-stream" },
-    );
+    return new Blob([writeHeader(head, refs), pack, sum], { type: "application/octet-stream" });
   }
   return { add, addDelta, commit, finish };
 }
@@ -163,9 +172,9 @@ export async function commitEdit(copy: Replica, edit: Edit, name: string, patch?
 // repacked bundle stays close to the native size. The index lists every
 // base before its dependents.
 export async function repackUpdate(
-  copy: Replica,
+  copy: Pick<Replica, "index" | "bundle" | "project">,
   bytes: Uint8Array,
-  graph: Pick<Replica, "index"> & { head: string },
+  graph: { index: Index; head: string; refs: RefName[] },
 ) {
   const { add, addDelta, finish } = builder(copy);
   const depths = new Map<string, number>();
@@ -180,5 +189,5 @@ export async function repackUpdate(
       depths.set(id, 0);
     }
   }
-  return finish(graph.head);
+  return finish(graph.head, graph.refs);
 }

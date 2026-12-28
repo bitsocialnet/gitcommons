@@ -168,7 +168,7 @@ test("a host refuses other keys, altered revisions, rollbacks and rewritten hist
   const plain = await alice.tryGit("-C", "work", "push", cloneUrl(target), "main");
   assert.notEqual(plain.code, 0);
   assert.match(plain.err, /git-remote-gitcommons/);
-  for (const ref of ["HEAD:refs/tags/v1", ":main", "HEAD:refs/heads/other"])
+  for (const ref of [":main", "HEAD:refs/notes/commits", "HEAD^{tree}:refs/tags/files"])
     assert.notEqual((await alice.tryGit("-C", "work", "push", remote, ref)).code, 0, ref);
   await unchanged();
   assert.equal(existsSync(join(dir, "store", other.origin.publicKey)), false);

@@ -1,14 +1,16 @@
-// Full, single-branch SHA-1 Git bundles. Keep the original compressed pack so a
-// receiver can serve exactly the same bytes, even after the sender disappears.
+// Full SHA-1 Git bundles of branches and tags. Keep the original compressed pack so
+// a receiver can serve exactly the same bytes, even after the sender disappears.
 import pako from "pako";
 import { sha1 } from "@noble/hashes/legacy.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 
 export const MAX_BUNDLE = 128 * 1024 * 1024;
+export const MAX_HEADER = 256 * 1024;
+export const MAX_REFS = 2000;
 const MAX_OBJECT = 64 * 1024 * 1024;
 const encoder = new TextEncoder();
 const utf8 = new TextDecoder("utf-8", { fatal: true });
-type Kind = "commit" | "tree" | "blob";
+export type Kind = "commit" | "tree" | "blob" | "tag";
 export type Entry = {
   type: Kind;
   start: number;
@@ -31,36 +33,111 @@ export function objectId(type: Kind, content: Uint8Array) {
       .digest(),
   );
 }
-export function bundleHeader(bytes: Uint8Array) {
+export const HEADS = "refs/heads/";
+export const TAGS = "refs/tags/";
+/** A branch or tag by its full name. An annotated tag names a tag object. */
+export type RefName = { name: string; id: string };
+export type Ref = RefName & { commit: string };
+// Git compares names byte by byte. Code points sort the same way, UTF-16 units do not.
+function byName(a: RefName, b: RefName) {
+  const [x, y] = [a.name, b.name].map((name) => Array.from(name, (c) => c.codePointAt(0)!));
+  for (let i = 0; i < x.length && i < y.length; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return x.length - y.length;
+}
+// Git forbids ASCII space and control characters, not other Unicode whitespace.
+const isRefName = (name: string) =>
+  /^refs\/(?:heads|tags)\/(?!-)[^ ~^:?*[\\\x00-\x1f\x7f]+$/.test(name) &&
+  !name.includes("..") &&
+  !name.endsWith(".") &&
+  !name.includes("@{") &&
+  name.split("/").every((part) => part && !part.startsWith(".") && !part.endsWith(".lock"));
+/** Checks names as Git does, and returns them in Git's order. */
+export function checkRefs<T extends RefName>(refs: T[]): T[] {
+  check(refs.length <= MAX_REFS, "A repository can publish up to 2,000 branches and tags.");
+  const names = new Set(refs.map((ref) => ref.name));
+  check(names.size === refs.length, "A branch or tag is listed twice.");
+  for (const { name } of refs) {
+    check(isRefName(name), "Invalid branch or tag name.");
+    for (let cut = name.lastIndexOf("/"); cut > 0; cut = name.lastIndexOf("/", cut - 1))
+      check(!names.has(name.slice(0, cut)), "Git cannot store both " + name.slice(0, cut) + " and " + name + ".");
+  }
+  return [...refs].sort(byName);
+}
+/** The saved list with some names added or moved. */
+export const mergeRefs = (old: RefName[], changed: RefName[]) =>
+  checkRefs([
+    ...new Map([...old, ...changed].map(({ name, id }) => [name, { name, id }])).values(),
+  ]);
+/** The text that a repository signs, as git show-ref --dereference prints it. */
+export const refList = (refs: Ref[]) =>
+  refs
+    .map(
+      ({ name, id, commit }) =>
+        id + " " + name + "\n" + (id === commit ? "" : commit + " " + name + "^{}\n"),
+    )
+    .join("");
+export function parseRefList(text: string): Ref[] {
+  const refs: Ref[] = [];
+  for (const line of text.split("\n").slice(0, -1)) {
+    const match = /^([0-9a-f]{40}) ([^ ]+?)(\^\{\})?$/.exec(line);
+    check(match, "Invalid list of branches and tags.");
+    const [, id, name, peeled] = match;
+    const last = refs.at(-1);
+    if (!peeled) refs.push({ id, name, commit: id });
+    else if (last) last.commit = id;
+  }
+  check(refList(checkRefs(refs)) === text, "Invalid list of branches and tags.");
+  return refs;
+}
+export const writeHeader = (head: string, refs: RefName[]) =>
+  "# v2 git bundle\n" + head + " HEAD\n" + refs.map((r) => r.id + " " + r.name + "\n").join("") + "\n";
+
+/** Where the pack starts, or 0 when the end of the header is not in these bytes. */
+export function headerEnd(bytes: Uint8Array) {
+  const start = bytes.subarray(0, MAX_HEADER);
+  let end = start.indexOf(10);
+  while (end >= 0 && start[end + 1] !== 10) end = start.indexOf(10, end + 1);
+  return end > 0 ? end + 2 : 0;
+}
+// A bundle does not say which branch HEAD means when several share its commit.
+// A caller that knows the default branch names it.
+export function bundleHeader(bytes: Uint8Array, branch?: string) {
   check(bytes.length <= MAX_BUNDLE, "Git bundles must be at most 128 MiB.");
-  const end = bytes.subarray(0, 16384).findIndex((b, i) => b === 10 && bytes[i + 1] === 10);
-  check(end > 0, "Choose a complete Git bundle, not a patch or ZIP.");
-  const [magic, ...refs] = utf8.decode(bytes.subarray(0, end)).split("\n");
+  const offset = headerEnd(bytes);
+  check(
+    offset,
+    bytes[0] === 35 && bytes.length > MAX_HEADER
+      ? "This bundle lists too many branches and tags."
+      : "Choose a complete Git bundle, not a patch or ZIP.",
+  );
+  const [magic, ...lines] = utf8.decode(bytes.subarray(0, offset - 2)).split("\n");
   check(
     magic === "# v2 git bundle" || magic === "# v3 git bundle",
     "Expected a Git v2 or v3 bundle.",
   );
-  if (magic === "# v3 git bundle" && refs[0] === "@object-format=sha1") refs.shift();
-  const branch = refs.find((r) => r.slice(41).startsWith("refs/heads/"));
-  // Git forbids ASCII space and control characters, not other Unicode whitespace.
-  const match = branch?.match(/^([0-9a-f]{40}) refs\/heads\/([^ ~^:?*\[\\\x00-\x1f\x7f]+)$/);
-  check(
-    match &&
-      refs.length <= 2 &&
-      refs.every((r) => r === branch || r === match[1] + " HEAD") &&
-      new Set(refs).size === refs.length,
-    "Use a complete SHA-1 bundle of one branch, without prerequisites, tags or other refs.",
-  );
-  const [, head, name] = match;
-  check(
-    !name.startsWith("-") &&
-      !name.includes("..") &&
-      !name.endsWith(".") &&
-      !name.includes("@{") &&
-      name.split("/").every((p) => p && !p.startsWith(".") && !p.endsWith(".lock")),
-    "Invalid branch name.",
-  );
-  return { head, branch: name, offset: end + 2 };
+  if (magic === "# v3 git bundle" && lines[0] === "@object-format=sha1") lines.shift();
+  const refs: RefName[] = [];
+  let tip: string | undefined;
+  for (const line of lines) {
+    const match = /^([0-9a-f]{40}) (HEAD|refs\/(?:heads|tags)\/[^ ]+)$/.exec(line);
+    check(
+      match && (match[2] !== "HEAD" || !tip),
+      "Use a complete SHA-1 bundle of branches and tags, without prerequisites or other refs.",
+    );
+    if (match[2] === "HEAD") tip = match[1];
+    else refs.push({ id: match[1], name: match[2] });
+  }
+  const sorted = checkRefs(refs);
+  const branches = refs.filter((ref) => ref.name.startsWith(HEADS));
+  check(branches.length, "This bundle contains no branch.");
+  check(tip || branches.length === 1, "Include HEAD in the bundle to name its default branch.");
+  const matching = branches.filter((ref) => !tip || ref.id === tip);
+  const named = (name: string) => matching.find((ref) => ref.name === HEADS + name);
+  const head = branch
+    ? branches.find((ref) => ref.name === HEADS + branch)
+    : (named("main") ?? named("master") ?? matching[0]);
+  check(head, branch ? "This bundle does not contain the " + branch + " branch." : "The bundle's HEAD is not one of its branches.");
+  return { head: head.id, branch: head.name.slice(HEADS.length), refs: sorted, tip, offset };
 }
 
 // Limit output before zlib can allocate more than the declared object size.
@@ -172,15 +249,15 @@ export function unpackRecord(id: string, entry: Entry, record: Uint8Array, base?
   return content;
 }
 
-export function indexPack(bytes: Uint8Array, progress?: (fraction: number) => void) {
-  const { head, branch, offset } = bundleHeader(bytes);
+// offset is where the pack starts, after a bundle's header.
+export function indexPack(bytes: Uint8Array, offset: number, progress?: (fraction: number) => void) {
   const pack = bytes.subarray(offset, -20);
   check(pack.length >= 12 && utf8.decode(pack.subarray(0, 4)) === "PACK");
   check(bytesToHex(sha1(pack)) === bytesToHex(bytes.subarray(-20)), "Git pack checksum mismatch.");
   const view = new DataView(pack.buffer, pack.byteOffset, pack.length);
   const count = view.getUint32(8);
   check(
-    [2, 3].includes(view.getUint32(4)) && count > 0 && count <= 150000,
+    [2, 3].includes(view.getUint32(4)) && count <= 150000,
     "Unsupported Git pack version or object count.",
   );
   const c = cursor(pack, 12);
@@ -245,7 +322,7 @@ export function indexPack(bytes: Uint8Array, progress?: (fraction: number) => vo
       first = c.byte(),
       type = (first >> 4) & 7;
     const rawSize = c.variable(first, 4);
-    const kind = ([undefined, "commit", "tree", "blob"] as const)[type];
+    const kind = ([undefined, "commit", "tree", "blob", "tag"] as const)[type];
     let base: string | number | undefined;
     if (type === 6) {
       let b = c.byte(),
@@ -260,16 +337,13 @@ export function indexPack(bytes: Uint8Array, progress?: (fraction: number) => vo
     } else if (type === 7) {
       base = bytesToHex(pack.subarray(c.position(), c.position() + 20));
       c.skip(20);
-    } else check(kind, "Only branch history, trees and blobs are supported.");
+    } else check(kind, "Unsupported Git object type.");
     const start = offset + c.position();
     const { bytes: data, length } = inflate(pack.subarray(c.position()), rawSize);
     c.skip(length);
     resolve({ pos, start, end: start + length, rawSize, kind, base }, data);
     if (i % 250 === 0) progress?.(i / count);
   }
-  check(
-    !waiting.size && c.position() === pack.length && index.get(head)?.type === "commit",
-    "Incomplete Git pack or missing branch head.",
-  );
-  return { head, branch, index };
+  check(!waiting.size && c.position() === pack.length, "Incomplete Git pack.");
+  return index;
 }

@@ -66,6 +66,8 @@ export type Mirror = {
   name: string;
   description?: string;
   defaultBranch: string;
+  /** Every branch and tag, when there can be more than the default branch. */
+  refs?: import("./git/pack.ts").Ref[];
   head: Pick<Commit, "sha" | "author" | "date" | "subject">;
   images: Record<string, string>;
   config?: Config;

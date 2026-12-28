@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import "./node-rtc.js";
 import { invitePath, openSwarm, pair } from "../src/git/transfer.ts";
-import { checkAdvance, checkedBundle, readSeed, seedFile } from "../src/git/sync.ts";
+import { checkAdvance, checkedBundle, openHeader, readSeed, seedFile } from "../src/git/sync.ts";
 import { MAX_BUNDLE, check } from "../src/git/pack.ts";
 import { branchTarget, publicTarget } from "../src/inbox/messages.ts";
 import { seedInbox } from "./patch-inbox.js";
@@ -50,7 +50,8 @@ let current;
 async function install(bundle, origin, wireBytes) {
   try {
     const { graph } = await checkedBundle(bundle, origin);
-    if (current) checkAdvance(current.origin, origin, graph.roots);
+    if (current)
+      checkAdvance(current.origin, origin, graph, (await openHeader(current.bundle)).refs);
     const seed = { bundle, origin };
     const tmp = join(directory, crypto.randomUUID() + ".gcseed");
     try {
