@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CircleDot, GitCommitHorizontal, GitPullRequest, Star as StarIcon } from "lucide-react";
 import { mirrorHref } from "./project.ts";
-import { Notice, useResource } from "./resource.tsx";
 import { StarButton } from "./star-button.tsx";
-import { loadFeed, type Entry } from "./feed.ts";
+import { arrange, loadFeed, type Entry, type Feed } from "./feed.ts";
 import { lastSeen, markSeen, useStars, type Star } from "./stars.ts";
 import { isRid } from "./radicle/api.ts";
 import { radLink } from "./radicle/route.ts";
@@ -33,12 +32,16 @@ function Item({ entry, fresh }: { entry: Entry; fresh: boolean }) {
           </strong>
           <small>
             {entry.by} {verbs[entry.kind]} {entry.star.name} ·{" "}
-            <time
-              dateTime={new Date(entry.at).toISOString()}
-              title={new Date(entry.at).toLocaleString()}
-            >
-              {ago(entry.at)}
-            </time>
+            {entry.undated ? (
+              "dated in the future"
+            ) : (
+              <time
+                dateTime={new Date(entry.at).toISOString()}
+                title={new Date(entry.at).toLocaleString()}
+              >
+                {ago(entry.at)}
+              </time>
+            )}
             {entry.more ? " · " + entry.more + " more that day" : ""}
           </small>
         </span>
@@ -50,29 +53,65 @@ function Item({ entry, fresh }: { entry: Entry; fresh: boolean }) {
 function Activity({ list }: { list: Star[] }) {
   // Read once, so rows stay marked until the next visit.
   const [seen] = useState(lastSeen);
-  const result = useResource(loadFeed, JSON.stringify(list.map(({ id, name }) => ({ id, name }))));
-  const feed = result.data;
+  // The repositories being read now, and the rows from those already read.
+  const [batch, setBatch] = useState(list);
+  const [kept, setKept] = useState<Entry[]>([]);
+  const [feed, setFeed] = useState<Feed>({ entries: [], failed: [], waiting: list.length });
+  const { waiting, failed } = feed;
+  function read(next: Star[]) {
+    setKept([...kept, ...feed.entries]);
+    setFeed({ entries: [], failed: [], waiting: next.length });
+    setBatch(next);
+  }
   useEffect(() => {
-    if (feed?.entries.length) markSeen();
-  }, [feed]);
-  if (!feed || result.error)
-    return <Notice resource={result} loading="Reading your starred repositories…" />;
+    const controller = new AbortController();
+    const { signal } = controller;
+    loadFeed(batch, signal, (next) => !signal.aborted && setFeed(next)).then(
+      ({ entries }) => {
+        if (entries.length && !signal.aborted) markSeen();
+      },
+      () => {
+        /* Only leaving the page stops the whole read. */
+      },
+    );
+    return () => controller.abort();
+  }, [batch]);
+  // A star added in another tab.
+  const known = useRef(new Set(list.map(({ id }) => id)));
+  useEffect(() => {
+    const added = list.filter(({ id }) => !known.current.has(id));
+    if (waiting || !added.length) return;
+    for (const { id } of added) known.current.add(id);
+    read([...added, ...failed.map(({ star }) => star)]);
+  });
+  // Removing a star here also removes its rows.
+  const entries = arrange([...kept, ...feed.entries]).filter(({ star }) =>
+    list.some(({ id }) => id === star.id),
+  );
   return (
     <>
-      {feed.entries.length ? (
+      {entries.length > 0 && (
         <ul className="topics feed">
-          {feed.entries.map((entry) => (
-            <Item key={entry.href} entry={entry} fresh={seen !== undefined && entry.at > seen} />
+          {entries.map((entry) => (
+            <Item
+              key={entry.href}
+              entry={entry}
+              fresh={seen !== undefined && !entry.undated && entry.at > seen}
+            />
           ))}
         </ul>
-      ) : (
-        !feed.failed.length && <p className="notice">No activity yet.</p>
       )}
-      {feed.failed.length > 0 && (
+      {waiting > 0 ? (
         <p className="notice" role="status">
-          Could not read {feed.failed.map(({ star }) => star.name).join(", ")}.{" "}
-          <button onClick={result.retry}>Try again</button>
+          {entries.length ? "Reading more repositories…" : "Reading your starred repositories…"}
         </p>
+      ) : failed.length > 0 ? (
+        <p className="notice" role="status">
+          Could not read {failed.map(({ star }) => star.name).join(", ")}.{" "}
+          <button onClick={() => read(failed.map(({ star }) => star))}>Try again</button>
+        </p>
+      ) : (
+        !entries.length && <p className="notice">No activity yet.</p>
       )}
     </>
   );
@@ -107,7 +146,10 @@ export function Starred() {
                   </li>
                 ))}
               </ul>
-              <p>Stars stay in this browser. Nobody else can see them, and they are not counted.</p>
+              <p>
+                Stars are saved in this browser, not published or counted. Radicle seeds see which
+                repositories you ask them for.
+              </p>
             </section>
           </aside>
         </div>

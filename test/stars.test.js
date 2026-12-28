@@ -60,14 +60,32 @@ test("the feed is newest first and folds a day of commits into one row", () => {
       ["yesterday", undefined],
     ],
   );
-  // A clock set in the future cannot pin a row to the top forever.
-  assert.equal(arrange([commit(noon + 400 * day, "future")], noon)[0].at, noon);
+  // A clock set in the future cannot pin a row to the top. One that is a minute fast is fine.
+  const clocks = arrange(
+    [commit(noon + 400 * day, "future"), commit(noon - day, "old"), commit(noon + 60000, "fast")],
+    noon,
+  );
+  assert.deepEqual(
+    clocks.map(({ title, at, undated }) => [title, at, undated]),
+    [
+      ["fast", noon, undefined],
+      ["old", noon - day, undefined],
+      ["future", noon, true],
+    ],
+  );
+  // Rows that were already arranged keep their counts when more repositories arrive.
+  assert.deepEqual(arrange(rows, noon + 1), rows);
 });
 
-test("one unreachable repository does not hide the others", async (t) => {
+test("a repository that fails or hangs does not hide the others", async (t) => {
   const head = "77171ed57c8a6a2e36690a9685bebe1bd074adc4";
-  t.mock.method(globalThis, "fetch", async (url) => {
+  const hung = { id: "rad:z4V1sjrXqjvFdnCUbxPFqd5p4DtH5", name: "hung" };
+  t.mock.method(globalThis, "fetch", async (url, { signal }) => {
     const { pathname } = new URL(url);
+    if (decodeURIComponent(pathname).includes(hung.id))
+      return new Promise((_, reject) =>
+        signal.addEventListener("abort", () => reject(signal.reason)),
+      );
     if (!decodeURIComponent(pathname).includes(rid)) return new Response(null, { status: 404 });
     if (pathname.endsWith("/commits"))
       return Response.json([
@@ -80,13 +98,18 @@ test("one unreachable repository does not hide the others", async (t) => {
     });
   });
   const lost = { id: "rad:z2vj8AW1HqtMjqPBxTT85NJHKys1P", name: "gone" };
-  const feed = await loadFeed(JSON.stringify([lost, star]), new AbortController().signal);
+  const reports = [];
+  const { signal } = new AbortController();
+  const feed = await loadFeed([hung, lost, star], signal, (next) => reports.push(next), 200);
+  // The answer that arrived is shown while the other is still being waited for.
+  const early = reports.find(({ entries }) => entries.length);
+  assert.ok(early.waiting > 0);
   assert.deepEqual(
     feed.entries.map(({ title, by }) => [title, by]),
     [["Fix it", "Ada"]],
   );
   assert.deepEqual(
     feed.failed.map((failure) => failure.star.name),
-    ["gone"],
+    ["gone", "hung"],
   );
 });

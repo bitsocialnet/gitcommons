@@ -15,12 +15,23 @@ export type Entry = {
   href: string;
   /** Commits folded into this row, beyond the one shown. */
   more?: number;
+  /** The author's clock was ahead, so the real time is not known. */
+  undated?: true;
 };
-export type Feed = { entries: Entry[]; failed: { star: Star; error: string }[] };
+export type Feed = {
+  entries: Entry[];
+  failed: { star: Star; error: string }[];
+  /** Repositories that have not answered yet. */
+  waiting: number;
+};
 
 const PER_KIND = 10;
 const LIMIT = 80;
 const TOGETHER = 4;
+/** Longest wait for one repository, so a seed that stops answering cannot hold up the rest. */
+const PATIENCE = 12000;
+/** Small differences between clocks are normal. */
+const CLOCK_SKEW = 600000;
 
 async function radicleEntries(star: Star, signal: AbortSignal): Promise<Entry[]> {
   const { seed, value: repo } = await onSeed((host, s) => radicle.repo(host, star.id, s), signal);
@@ -75,16 +86,23 @@ async function projectEntries(star: Star, signal: AbortSignal): Promise<Entry[]>
   }));
 }
 
-/** Newest first. A repository's commits from one day share a row, so a busy project cannot fill the page. */
+/**
+ * Newest first. A repository's commits from one day share a row, so a busy project cannot fill the
+ * page. Dates come from other people's computers: one set in the future goes last, never on top.
+ */
 export function arrange(entries: Entry[], now = Date.now()) {
   const rows: Entry[] = [];
   const days = new Map<string, Entry>();
-  // Dates come from other people's computers. Nothing is newer than now.
   const dated = entries
     .filter(({ at }) => Number.isFinite(at) && at > 0)
-    .map((entry) => ({ ...entry, at: Math.min(entry.at, now) }));
-  for (const entry of dated.sort((a, b) => b.at - a.at)) {
-    if (entry.kind === "commit") {
+    .map((entry) => ({
+      ...entry,
+      at: Math.min(entry.at, now),
+      ...(entry.at > now + CLOCK_SKEW && { undated: true as const }),
+    }));
+  const order = (entry: Entry) => (entry.undated ? 0 : entry.at);
+  for (const entry of dated.sort((a, b) => order(b) - order(a))) {
+    if (entry.kind === "commit" && !entry.undated) {
       const day = entry.star.id + " " + new Date(entry.at).toDateString();
       const first = days.get(day);
       if (first) {
@@ -98,21 +116,35 @@ export function arrange(entries: Entry[], now = Date.now()) {
   return rows.slice(0, LIMIT);
 }
 
-/** Reads every starred repository from its seed or snapshot. One that fails does not hide the rest. */
-export async function loadFeed(key: string, signal: AbortSignal): Promise<Feed> {
-  const queue = JSON.parse(key) as Star[];
+/**
+ * Reads every starred repository from its seed or snapshot and reports after each one. A repository
+ * that fails or hangs does not hide the rest.
+ */
+export async function loadFeed(
+  list: Star[],
+  signal: AbortSignal,
+  report?: (feed: Feed) => void,
+  patience = PATIENCE,
+): Promise<Feed> {
+  const queue = [...list];
   const entries: Entry[] = [];
   const failed: Feed["failed"] = [];
+  let waiting = queue.length;
+  const feed = (): Feed => ({ entries: arrange(entries), failed: [...failed], waiting });
   async function work() {
     for (let star = queue.shift(); star; star = queue.shift()) {
+      const attempt = AbortSignal.any([signal, AbortSignal.timeout(patience)]);
       try {
-        entries.push(...(await (isRid(star.id) ? radicleEntries : projectEntries)(star, signal)));
+        const read = isRid(star.id) ? radicleEntries : projectEntries;
+        entries.push(...(await read(star, attempt)));
       } catch (error) {
         signal.throwIfAborted();
         failed.push({ star, error: error instanceof Error ? error.message : String(error) });
       }
+      waiting--;
+      report?.(feed());
     }
   }
   await Promise.all(Array.from({ length: TOGETHER }, work));
-  return { entries: arrange(entries), failed };
+  return feed();
 }
