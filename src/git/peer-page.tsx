@@ -91,6 +91,9 @@ function ImportSteps({ repo }: { repo: string }) {
       </Command>
       <p>From a checkout you already have</p>
       <Command>{`git bundle create project.bundle HEAD "$(git symbolic-ref HEAD)"`}</Command>
+      <p>
+        To bring releases too, add <code>--tags</code> to the end.
+      </p>
     </>
   );
 }
@@ -277,7 +280,7 @@ function PublishToHost({ repo, host }: { repo: string; host?: string }) {
   return (
     <>
       <p>
-        {hostName(host)} can serve this signed branch when every browser is closed. Anyone will be
+        {hostName(host)} can serve this signed repository when every browser is closed. Anyone will be
         able to read the repository and its peer invite. Publish again after new commits.
       </p>
       <div className="actions">

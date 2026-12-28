@@ -63,6 +63,7 @@ const headers = {
   "Content-Security-Policy": "default-src 'none'; sandbox",
   "X-Content-Type-Options": "nosniff",
 };
+const IMMUTABLE = "public, max-age=31536000, immutable";
 function send(res, status, text, extra) {
   res.writeHead(status, {
     ...headers,
@@ -91,7 +92,7 @@ async function sendBundle(req, res, id, digest) {
     "Content-Disposition": "attachment",
     "Content-Length": end - start,
     "Accept-Ranges": "bytes",
-    "Cache-Control": "public, max-age=31536000, immutable",
+    "Cache-Control": IMMUTABLE,
     ...(req.headers.range && { "Content-Range": "bytes " + start + "-" + (end - 1) + "/" + size }),
   });
   await pipeline(Readable.fromWeb(seed.bundle.slice(start, end).stream()), res);
@@ -214,6 +215,17 @@ async function handle(req, res) {
     return seed
       ? send(res, 200, descriptor(seed.origin))
       : send(res, 404, "This host has no such repository.");
+  }
+  const list = /^GET \/refs\/([0-9a-f]{64})$/.exec(route);
+  if (list) {
+    const refs = await store.refs(id, list[1]);
+    if (!refs) return send(res, 404, "This revision is not on this host.");
+    res.writeHead(200, {
+      ...headers,
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": IMMUTABLE,
+    });
+    return res.end(refs);
   }
   const bundle = /^GET \/bundles\/([0-9a-f]{64})$/.exec(route);
   if (bundle) return sendBundle(req, res, id, bundle[1]);

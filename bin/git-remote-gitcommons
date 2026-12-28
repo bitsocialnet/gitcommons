@@ -12,10 +12,10 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { repackUpdate } from "../src/git/create.ts";
-import { cloneUrl, hostName, hostRoute, parseHosted, publish, readBranch, readHosted } from "../src/git/host.ts";
+import { cloneUrl, hostName, hostRoute, parseHosted, publish, readBranch, readHosted, readRefs } from "../src/git/host.ts";
 import { compatible, descriptor, digest, parseDescriptor, signBranch, verify } from "../src/git/identity.ts";
-import { indexPack, MAX_BUNDLE } from "../src/git/pack.ts";
-import { checkedBundle, seedFile } from "../src/git/sync.ts";
+import { bundleHeader, checkRefs, headerEnd, HEADS, indexPack, MAX_BUNDLE, refList, TAGS, writeHeader } from "../src/git/pack.ts";
+import { checkedBundle, describe, openHeader, seedFile } from "../src/git/sync.ts";
 
 const home =
   process.env.GITCOMMONS_HOME ||
@@ -47,6 +47,13 @@ function loadKey() {
 const git = (args, options) =>
   execFileSync("git", args, { maxBuffer: MAX_BUNDLE, stdio: ["pipe", "pipe", "inherit"], ...options });
 const succeeds = (...args) => spawnSync("git", args, { stdio: "ignore" }).status === 0;
+// The object that each name leads to in this repository, if it has one.
+const lookup = (names) =>
+  git(["cat-file", "--batch-check=%(objectname)"], { input: names.join("\n") + "\n" })
+    .toString()
+    .split("\n", names.length)
+    .map((line) => (/^[0-9a-f]{40}$/.test(line) ? line : undefined));
+const present = (ids) => (ids.length ? lookup(ids).filter(Boolean) : []);
 
 async function helper(address) {
   const target = parseHosted(address);
@@ -65,37 +72,49 @@ async function helper(address) {
   }
 
   let tip;
+  let refs = [];
   async function list(pushing) {
-    tip = await readBranch(target);
-    const last = seen();
-    if (tip && last) {
-      if (tip.seq >= last.seq) compatible(last, tip);
-      else {
-        compatible(tip, last);
-        // The next push can bring this host up to date. Never read from it.
-        if (!pushing)
-          throw new Error("The host offers revision " + tip.seq + ", older than revision " + last.seq + " seen before.");
+    // A push between the two requests can replace the list. Ask again once.
+    for (let attempt = 0; ; attempt++) {
+      tip = await readBranch(target);
+      const last = seen();
+      if (tip && last) {
+        if (tip.seq >= last.seq) compatible(last, tip);
+        else {
+          compatible(tip, last);
+          // The next push can bring this host up to date. Never read from it.
+          if (!pushing)
+            throw new Error("The host offers revision " + tip.seq + ", older than revision " + last.seq + " seen before.");
+        }
       }
+      if (!tip) {
+        if (!pushing) throw new Error("This host has no copy of " + target.repo + " from this publisher.");
+        return "";
+      }
+      refs = await readRefs(target, tip);
+      if (refs) break;
+      if (attempt) throw new Error("The host does not have the signed list of branches and tags. Try again.");
     }
     // Git skips the fetch when it already has the commit, so record it here.
-    if (tip) remember(tip);
-    if (tip) return tip.head + " refs/heads/" + tip.branch + "\n@refs/heads/" + tip.branch + " HEAD\n";
-    if (!pushing) throw new Error("This host has no copy of " + target.repo + " from this publisher.");
-    return "";
+    remember(tip);
+    // Git asks for the commits behind annotated tags when it fetches, not when it pushes.
+    const names = pushing ? refs.map(({ id, name }) => id + " " + name + "\n").join("") : refList(refs);
+    return names + "@" + HEADS + tip.branch + " HEAD\n";
   }
 
   function fetch(lines) {
-    for (const line of lines)
-      if (line.split(" ")[1] !== tip.head) throw new Error("Git asked for a commit that is not signed.");
-    // Ask for the signed commit itself. Its ID covers all of its content.
+    const signed = new Set(refs.flatMap(({ id, commit }) => [id, commit]));
+    const wanted = [...new Set(lines.map((line) => line.split(" ")[1]))];
+    if (!wanted.every((id) => signed.has(id))) throw new Error("Git asked for a commit that is not signed.");
+    // Ask for the signed objects themselves. An ID covers everything it leads to.
     // Limit protocols so a url.insteadOf rule cannot run this helper again.
     git(
       [
         ...["-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.http.allow=always"],
-        ...["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules"],
-        ...[cloneUrl(target), tip.head],
+        ...["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--stdin"],
+        cloneUrl(target),
       ],
-      { stdio: ["ignore", 2, "inherit"] },
+      { input: wanted.join("\n") + "\n", stdio: ["pipe", 2, "inherit"] },
     );
   }
 
@@ -124,45 +143,116 @@ async function helper(address) {
     return { origin: tip, bundle };
   }
 
-  // Pack what the published branch lacks, compressed against its files. Git then
-  // adds those base objects back, so the pack can be read on its own.
-  function pack(head, published) {
-    const flags = ["pack-objects", "--revs", "--stdout", "--delta-base-offset", "-q"];
-    if (!published) return git(flags, { input: head + "\n" });
-    const thin = git([...flags, "--thin"], { input: head + "\n^" + published + "\n" });
+  function scratch(task) {
     const work = mkdtempSync(join(tmpdir(), "gitcommons-push-"));
     try {
-      const file = join(work, "new.pack");
-      git(["index-pack", "--stdin", "--fix-thin", file], { input: thin });
-      return readFileSync(file);
+      return task(work);
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
   }
-
-  async function sign(head, branch, base, key) {
-    const native = Buffer.concat([
-      Buffer.from("# v2 git bundle\n" + head + " HEAD\n" + head + " refs/heads/" + branch + "\n\n"),
-      pack(head, base?.origin.head),
-    ]);
-    let bundle = new Blob([native]);
-    if (base) {
-      // Keep the published records in place, so followers fetch only new ones.
-      const { index } = indexPack(new Uint8Array(await base.bundle.arrayBuffer()));
-      const copy = { index, bundle: base.bundle, project: { defaultBranch: branch } };
-      bundle = await repackUpdate(copy, native, { head, index: indexPack(native).index });
+  const flags = ["pack-objects", "--revs", "--stdout", "--delta-base-offset", "-q"];
+  // Pack what the published history lacks, compressed against its files. Git then
+  // adds those base objects back, so the pack can be read on its own.
+  function pack(ids, published) {
+    const input = [...ids, ...published.map((id) => "^" + id), ""].join("\n");
+    if (!published.length) return git(flags, { input });
+    const thin = git([...flags, "--thin"], { input });
+    return scratch((work) => {
+      const file = join(work, "new.pack");
+      git(["index-pack", "--stdin", "--fix-thin", file], { input: thin });
+      return readFileSync(file);
+    });
+  }
+  // Pack only what these objects lead to, out of several packs.
+  function repack(ids, packs) {
+    // Git names this repository in the environment. Work in another one.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
+    return scratch((work) => {
+      git(["init", "--quiet", "--bare", "--template=", work], { env });
+      for (const input of packs) git(["-C", work, "index-pack", "--stdin"], { env, input });
+      return git(["-C", work, ...flags], { env, input: ids.join("\n") + "\n" });
+    });
+  }
+  // Applies one line of a push to the published names, a Map of name to object.
+  function change({ source, name, object, commit }, names, branch) {
+    const tag = name.startsWith(TAGS);
+    if (!tag && !name.startsWith(HEADS)) throw new Error("Only branches and tags can be published.");
+    const published = names.get(name);
+    if (!source) {
+      if (name === HEADS + branch) throw new Error("The default branch cannot be deleted.");
+      return names.delete(name);
     }
-    const { hash } = await checkedBundle(bundle);
+    if (!commit) throw new Error("Only names that lead to a commit can be published.");
+    const id = tag ? object : commit;
+    if (published && published !== id) {
+      if (tag) throw new Error("A published tag cannot be moved. Delete it first, or use another name.");
+      if (!present([published]).length) throw new Error("Fetch the published commits first.");
+      if (!succeeds("merge-base", "--is-ancestor", published, id))
+        throw new Error(
+          "Published history cannot be rewritten. Merge or rebase onto the published branch" +
+            (name === HEADS + branch ? "." : ", or delete it first."),
+        );
+    }
+    // Git cannot store both next and next/1. Only such names can clash with this one.
+    const related = [...names.keys()].filter((other) => other.startsWith(name + "/") || name.startsWith(other + "/"));
+    checkRefs([name, ...related].map((name) => ({ name, id })));
+    names.set(name, id);
+  }
+
+  // The first push decides the default branch, which cannot change later.
+  function firstBranch(changes) {
+    const branches = changes.filter(({ source, name }) => source && name.startsWith(HEADS));
+    if (!branches.length) throw new Error("Push a branch first. It becomes the default branch.");
+    const current = git(["rev-parse", "--symbolic-full-name", "HEAD"]).toString().trim();
+    const { name } =
+      branches.length === 1 ? branches[0] : (branches.find(({ source }) => source === current) ?? {});
+    if (!name) throw new Error("The first push decides the default branch for good. Push that branch by itself.");
+    return name.slice(HEADS.length);
+  }
+
+  // Signs one revision with exactly this list.
+  async function sign(list, branch, base, key) {
+    const ids = list.map(({ id }) => id);
+    const names = new Set(list.map(({ name }) => name));
+    const { id: head } = list.find(({ name }) => name === HEADS + branch);
+    const old = base ? (await openHeader(base.bundle)).refs : [];
+    const known = new Set(old.map(({ id }) => id));
+    const added = pack(ids.filter((id) => !known.has(id)), present([...known]));
+    const deleted = old.filter(({ name }) => !names.has(name));
+    let bundle;
+    let rebuilt = false;
+    if (base) {
+      const bytes = new Uint8Array(await base.bundle.arrayBuffer());
+      const start = headerEnd(bytes);
+      const index = indexPack(bytes, start);
+      // Objects that only a deleted name reached must go. When Git cannot tell, rebuild.
+      rebuilt = deleted.some(
+        ({ id }) =>
+          !ids.includes(id) &&
+          (index.get(id).type === "tag" ||
+            !present([id]).length ||
+            git(["rev-list", "-n1", id, "--not", ...present(ids)]).length > 0),
+      );
+      if (rebuilt)
+        bundle = new Blob([writeHeader(head, list), repack(ids, [bytes.subarray(start), added])]);
+      else {
+        // Keep the published records in place, so followers fetch only new ones.
+        const copy = { index, bundle: base.bundle, project: { defaultBranch: branch } };
+        bundle = await repackUpdate(copy, added, { index: indexPack(added, 0), head, refs: list });
+      }
+    } else bundle = new Blob([writeHeader(head, list), added]);
+    const checked = await checkedBundle(bundle, undefined, undefined, branch);
     const current = base?.origin ?? {
       repo: target.repo, branch, publicKey: target.publicKey, key: randomBytes(24).toString("hex"),
-      seq: 0, head, digest: hash, size: bundle.size, signature: "",
+      seq: 0, head, digest: checked.hash, size: bundle.size, signature: "",
     };
     // Use up the number before the upload. If the answer is lost, the next push
     // must not sign different content under the same number.
     const seq = Math.max(current.seq, Number(read(paths.seq) ?? 0));
     store(paths.seq, String(seq + 1));
     const { origin } = await signBranch(
-      { repo: target.repo, branch, head, digest: hash, size: bundle.size },
+      await describe(target.repo, checked, current, { deleted: deleted.length > 0, rebuilt }),
       { ...current, seq },
       key,
       current.certificate,
@@ -170,44 +260,62 @@ async function helper(address) {
     return { origin, bundle };
   }
 
-  async function pushBranch(source, branch, dryRun) {
+  // Everything in one git push becomes one signed revision.
+  async function publishChanges(lines, reasons, { dryRun, atomic }) {
     // The URL already names the publisher, so a key made here could never match it.
     const own = loadKey();
     if (own?.publicKey !== target.publicKey)
       throw new Error("This computer has no signing key for publisher " + target.publicKey + ".");
     if (git(["rev-parse", "--is-shallow-repository"]).toString().trim() === "true")
       throw new Error("This clone is shallow. Run git fetch --unshallow first.");
-    const head = git(["rev-parse", "--verify", "--quiet", "--end-of-options", source + "^{commit}"]).toString().trim();
+    const objects = lookup(lines.map(({ source }) => source));
+    const commits = lookup(lines.map(({ source }) => source + "^{commit}"));
+    const changes = lines.map((line, i) => ({ ...line, object: objects[i], commit: commits[i] }));
     const base = await latest();
     const last = seen();
     if (last && last.seq > (base?.origin.seq ?? 0))
       throw new Error("The host offers an older revision than one seen before. Push to a host that has revision " + last.seq + ".");
-    if (base) {
-      const { head: published, branch: name } = base.origin;
-      if (branch !== name) throw new Error("This repository publishes the " + name + " branch only.");
-      if (!succeeds("cat-file", "-e", published + "^{commit}")) throw new Error("Fetch the published commits first.");
-      if (!succeeds("merge-base", "--is-ancestor", published, head))
-        throw new Error("Published history cannot be rewritten. Merge or rebase onto the published branch.");
-    }
+    const branch = base?.origin.branch ?? firstBranch(changes);
+    const old = base ? (await openHeader(base.bundle)).refs : [];
+    const names = new Map(old.map(({ name, id }) => [name, id]));
+    // Deletions come first, because they can make room for another name.
+    for (const line of [...changes].sort((a, b) => Boolean(a.source) - Boolean(b.source)))
+      try {
+        change(line, names, branch);
+      } catch (e) {
+        reasons.set(line.name, e.message);
+      }
+    if (reasons.size === changes.length) return;
+    if (reasons.size && atomic) throw new Error("Nothing was published, because another branch or tag was refused.");
+    if (!names.has(HEADS + branch)) throw new Error("The default branch was refused.");
+    // The limits are for the whole list, so no single name is at fault.
+    const list = checkRefs([...names].map(([name, id]) => ({ name, id })));
+    bundleHeader(new TextEncoder().encode(writeHeader(names.get(HEADS + branch), list)), branch);
     if (dryRun) return;
     const key = await crypto.subtle.importKey(
       "pkcs8", own.key.export({ type: "pkcs8", format: "der" }), "Ed25519", false, ["sign"],
     );
     // A new or outdated host gets the revision that is already signed.
-    const next = base?.origin.head === head ? base : await sign(head, branch, base, key);
+    const same = names.size === old.length && old.every(({ name, id }) => names.get(name) === id);
+    const next = same ? base : await sign(list, branch, base, key);
     say("Uploading signed revision " + next.origin.seq + "…");
     const { created } = await publish(target, next);
     store(paths.seed, new Uint8Array(await seedFile(next).arrayBuffer()));
     remember(next.origin);
     if (created) {
+      if (!base) say("Default branch: " + branch + ". It cannot be changed later.");
       say("Clone:  git clone " + cloneUrl(target));
       say("Browse: open " + hostRoute(target) + " in any GitCommons app");
     }
   }
 
-  async function push(lines, dryRun) {
-    const branches = lines.filter((line) => line.includes(":refs/heads/"));
-    let result = "";
+  async function push(lines, options) {
+    const changes = lines.map((line) => {
+      const [, source, name] = /^push \+?([^:]*):([^]+)$/.exec(line);
+      return { source, name };
+    });
+    // Why a branch or tag was refused, by name.
+    const reasons = new Map();
     mkdirSync(dirname(state), { recursive: true, mode: 0o700 });
     let lock;
     try {
@@ -216,40 +324,35 @@ async function helper(address) {
       throw new Error("Another push is running. If it is not, delete " + paths.lock + ".");
     }
     try {
-      for (const line of lines) {
-        const [, source, ref] = /^push \+?([^:]*):(.+)$/.exec(line) ?? [];
-        try {
-          if (!ref?.startsWith("refs/heads/")) throw new Error("A repository publishes one branch. Tags are not supported yet.");
-          if (!source) throw new Error("Deleting is not supported yet. Ask the operator of the host.");
-          if (!tip && branches.length > 1) throw new Error("Push the branch to publish by itself first.");
-          await pushBranch(source, ref.slice(11), dryRun);
-          result += "ok " + ref + "\n";
-        } catch (e) {
-          result += "error " + ref + " " + e.message.replace(/\s+/g, " ") + "\n";
-        }
-      }
+      await publishChanges(changes, reasons, options);
+    } catch (e) {
+      for (const { name } of changes) if (!reasons.has(name)) reasons.set(name, e.message);
     } finally {
       closeSync(lock);
       rmSync(paths.lock, { force: true });
     }
-    return result;
+    return changes
+      .map(({ name }) =>
+        reasons.has(name) ? "error " + name + " " + reasons.get(name).replace(/\s+/g, " ") + "\n" : "ok " + name + "\n",
+      )
+      .join("");
   }
 
   let batch = [];
-  let dryRun = false;
+  const options = { dryRun: false, atomic: false };
   for await (const line of createInterface({ input: process.stdin })) {
     const reply = (text) => process.stdout.write(text + "\n");
     if (line === "capabilities") reply("fetch\npush\noption\n");
     else if (line.startsWith("option ")) {
-      const dry = /^option dry-run (true|false)$/.exec(line);
-      if (dry) dryRun = dry[1] === "true";
-      reply(dry ? "ok" : "unsupported");
+      const [, name, value] = /^option (dry-run|atomic) (true|false)$/.exec(line) ?? [];
+      if (name) options[name === "atomic" ? name : "dryRun"] = value === "true";
+      reply(name ? "ok" : "unsupported");
     } else if (line.startsWith("list")) reply(await list(line === "list for-push"));
     else if (/^(fetch|push) /.test(line)) batch.push(line);
     else if (line === "" && batch.length) {
       const lines = batch;
       batch = [];
-      if (lines[0].startsWith("push ")) reply(await push(lines, dryRun));
+      if (lines[0].startsWith("push ")) reply(await push(lines, options));
       else {
         fetch(lines);
         reply("");

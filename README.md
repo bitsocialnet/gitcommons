@@ -61,12 +61,14 @@ Browsing uses byte ranges from the static host to read individual Git objects. *
    git bundle create project.bundle HEAD "$(git symbolic-ref HEAD)"
    ```
 
+   Add `--tags` or `--branches --tags` to the end to bring releases and other branches. The checked-out branch becomes the default.
+
 2. Select **Share with peers**. **Pair directly** exchanges two one-time codes with no tracker, STUN, TURN, repository server or registry. It works best on a shared network. NATs and firewalls can prevent connections. **Start seeding** uses public WebTorrent trackers and STUN for connection setup while that page stays open. Git data travels between peers over WebRTC.
 3. On another device, paste the invite in **Get from a peer**. Compare the publisher key with a trusted source on first use. That device remembers the key for this name and branch. Peers can see network addresses. Anyone with an invite can fetch and reshare the entire branch history while a seeder is reachable.
 4. On the publisher’s device, choose **Edit file → Preview changes → Commit to local branch** or import a newer complete bundle under the same name. Followers can **Commit to a fork** under a new name and key or send a patch. Diverging histories need a Git merge outside the app.
 5. Select **Keep seeding & syncing** on each browser that should share automatically. It resumes when the app reopens. To fetch once, choose **Check for updates** on a following device. Automatic discovery uses a stable room across signed revisions. Direct pairing needs fresh codes for each transfer.
 
-New repositories get an Ed25519 key pair. The browser signs the repository label, branch, public key, room secret, revision number, Git tip, byte length and SHA-256 of the bundle. Receivers check the signature, Git objects, ancestry and checksum before replacing their copy. They reject key changes, conflicting revisions, rollbacks and history rewrites. A signature establishes continuity with a publisher key. It cannot establish who owns a name or authenticate individual Git authors.
+New repositories get an Ed25519 key pair. The browser signs the repository label, default branch, public key, room secret, revision number, Git tip, byte length and SHA-256 of the bundle. With tags or other branches it also signs a SHA-256 of their list. Receivers check the signature, Git objects, ancestry and checksum before replacing their copy. They reject key changes, conflicting revisions, rollbacks, history rewrites and moved tags. A signature establishes continuity with a publisher key. It cannot establish who owns a name or authenticate individual Git authors.
 
 ### Back up and restore publishing access
 
@@ -94,7 +96,7 @@ The foreground process checks the saved copy on startup, follows signed fast-for
 
 Append `--direct` for tracker-free serving. Paste the recipient’s reply into the terminal and enter `new` for the next invite. In this mode, restart with a newer seeder file to update the store. For automatic discovery with a specific tracker and no STUN, use `--tracker ws://127.0.0.1:9000/` with a compatible WebTorrent tracker reachable by your peers.
 
-The reader supports complete v2/v3 SHA-1 bundles with one branch, UTF-8 paths, up to 128 MiB per bundle, 64 MiB per object and 150,000 objects. Additional expansion and traversal limits protect the browser. Tags, thin bundles, LFS payloads and submodule repositories are outside this transfer. Export your local branch using **Download Git bundle** before clearing site data or moving to another origin.
+The reader supports complete v2/v3 SHA-1 bundles with up to 2,000 branches and tags, UTF-8 paths, up to 128 MiB per bundle, 64 MiB per object and 150,000 objects. Additional expansion and traversal limits protect the browser. Thin bundles, LFS payloads and submodule repositories are outside this transfer. Export your repository using **Download Git bundle** before clearing site data or moving to another origin.
 
 ### Push to a repository host
 
@@ -106,14 +108,16 @@ git-remote-gitcommons key
 corepack yarn host --store ~/gc-host --allow <key>
 ```
 
-In any Git repository, push one branch to a `gitcommons::` address. Anyone who can reach the host can clone it with ordinary Git.
+In any Git repository, push branches and tags to a `gitcommons::` address. The first branch you push becomes the default for good. Anyone who can reach the host can clone it with ordinary Git.
 
 ```sh
-git push gitcommons::http://127.0.0.1:8420/<key>/alice/grove main
+git remote add gitcommons gitcommons::http://127.0.0.1:8420/<key>/alice/grove
+git push gitcommons main
+git push gitcommons --tags
 git clone http://127.0.0.1:8420/<key>/alice/grove.git
 ```
 
-Paste the clone address into **Open repository** to read it in a browser. To publish a repository created in a browser, choose the host under **Settings → Repository host**, then use **Share with peers → Publish to …**. Publishing makes the repository and its peer invite public. See [the host design](docs/git-host.md) for trust, limits and what is missing.
+Paste the clone address into **Open repository** to read it in a browser. Files and History have a switcher for its branches and tags. Published branches only move forward and published tags do not move, but you can delete either with `git push --delete`. Older versions of GitCommons cannot open a repository once it has a tag or a second branch. To publish a repository created in a browser, choose the host under **Settings → Repository host**, then use **Share with peers → Publish to …**. Publishing makes the repository and its peer invite public. See [the host design](docs/git-host.md) for trust, limits and what is missing.
 
 ### Use Bitsocial discussions
 

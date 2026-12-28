@@ -1,5 +1,13 @@
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { check, indexPack, readObject, type Index } from "./pack.ts";
+import {
+  bundleHeader,
+  check,
+  HEADS,
+  indexPack,
+  readObject,
+  type Index,
+  type Ref,
+} from "./pack.ts";
 import { parseManifest } from "../project.ts";
 import type { Commit, FileEntry } from "../types.ts";
 
@@ -35,8 +43,23 @@ export function parseTree(bytes: Uint8Array, index: Index) {
   return entries;
 }
 
-export function inspectBundle(bytes: Uint8Array, progress?: (fraction: number) => void) {
-  const { index, head, branch } = indexPack(bytes, (n) => progress?.(n * 0.6));
+/** Whether a commit is in the history of another. Pass every commit of the repository. */
+export function reaches(commits: Map<string, Commit>, from: string, target: string) {
+  const seen = new Set([from]);
+  for (const sha of seen) {
+    if (sha === target) return true;
+    for (const parent of commits.get(sha)?.parents ?? []) seen.add(parent);
+  }
+  return false;
+}
+
+export function inspectBundle(
+  bytes: Uint8Array,
+  progress?: (fraction: number) => void,
+  defaultBranch?: string,
+) {
+  const { head, branch, offset, ...header } = bundleHeader(bytes, defaultBranch);
+  const index = indexPack(bytes, offset, (n) => progress?.(n * 0.6));
   const commits = new Map<string, Commit>();
   const roots = new Map<string, string>();
   const children = new Map<string, number>();
@@ -48,10 +71,28 @@ export function inspectBundle(bytes: Uint8Array, progress?: (fraction: number) =
     if (data.length < 16384) cache.set(oid, data);
     return data;
   }
-  const pending = [head];
+  // An annotated tag names a tag object, which can name another one.
+  function peel({ name, id }: { name: string; id: string }) {
+    let commit = id;
+    for (let depth = 0; index.get(commit)?.type === "tag"; depth++) {
+      check(depth < 8 && !name.startsWith(HEADS), "Invalid Git tag " + name + ".");
+      seen.add(commit);
+      const match = /^object ([0-9a-f]{40})\ntype (commit|tag|tree|blob)\ntag [^\n]+\n/.exec(
+        text.decode(object(commit)),
+      );
+      check(match && index.get(match[1])?.type === match[2], "Invalid Git tag " + name + ".");
+      commit = match[1];
+    }
+    const type = index.get(commit)?.type;
+    check(type, "The bundle is missing the commit of " + name + ".");
+    check(type === "commit", name + " does not lead to a commit.");
+    return commit;
+  }
+  const refs: Ref[] = header.refs.map((ref) => ({ ...ref, commit: peel(ref) }));
+  const pending = [head, ...refs.map((ref) => ref.commit)];
   while (pending.length) {
     const sha = pending.pop()!;
-    if (seen.has(sha)) continue;
+    if (commits.has(sha)) continue;
     check(index.get(sha)?.type === "commit", "A parent commit is missing.");
     seen.add(sha);
     const message = text.decode(object(sha));
@@ -121,11 +162,15 @@ export function inspectBundle(bytes: Uint8Array, progress?: (fraction: number) =
     return height;
   }
   for (const root of roots.values()) visit(root, 0);
-  check(seen.size === index.size, "The bundle contains objects outside its advertised branch.");
+  check(seen.size === index.size, "The bundle contains objects outside its branches and tags.");
   progress?.(0.8);
 
-  // Visit children before parents, including both sides of merge commits.
-  const queue = [head],
+  // Visit children before parents, including both sides of merge commits. Start at
+  // every branch or tag that no other one contains, with the default branch first.
+  const tips = [...new Set(refs.map((ref) => ref.commit))].filter(
+    (sha) => sha !== head && !children.has(sha),
+  );
+  const queue = children.has(head) ? tips : [...tips, head],
     history: Commit[] = [];
   while (queue.length) {
     const sha = queue.pop()!,
@@ -188,5 +233,27 @@ export function inspectBundle(bytes: Uint8Array, progress?: (fraction: number) =
   const config = manifest
     ? parseManifest(JSON.parse(decoder.decode(object(manifest.oid))))
     : undefined;
-  return { head, branch, images, config, history, index, roots };
+  // The number of commits in the default branch.
+  let count = history.length;
+  if (refs.length > 1) {
+    const branchCommits = new Set([head]);
+    for (const sha of branchCommits)
+      for (const parent of commits.get(sha)!.parents) branchCommits.add(parent);
+    count = branchCommits.size;
+  }
+  const { subject, author, date } = commits.get(head)!;
+  return {
+    head,
+    branch,
+    refs,
+    tip: header.tip,
+    latest: { sha: head, author, date, subject },
+    count,
+    images,
+    config,
+    history,
+    commits,
+    index,
+    roots,
+  };
 }

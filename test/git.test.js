@@ -158,7 +158,7 @@ test("publisher continuity rejects replaced identities, forged tips, rollbacks a
   assert.throws(() => compatible(next, origin), /older/);
   const conflict = await signBranch({ ...data, head: "5".repeat(40) }, origin, privateKey);
   assert.throws(() => compatible(next, conflict.origin), /Conflicting/);
-  assert.throws(() => checkAdvance(origin, next, new Map()), /discard/);
+  assert.throws(() => checkAdvance(origin, next, { refs: [], commits: new Map() }), /discard/);
 });
 test("incremental catch-up after two native repacks preserves exact signed bytes and Git history", async (t) => {
   const { cwd, git } = setup(t);
@@ -198,7 +198,7 @@ test("incremental catch-up after two native repacks preserves exact signed bytes
   assert.ok(wire.size < 1000);
   const result = await plan.restore(wire);
   const checked = await checkedBundle(result, previous);
-  checkAdvance(first.origin, previous, checked.graph.roots);
+  checkAdvance(first.origin, previous, checked.graph);
   assert.deepEqual(checked.bytes, await copy.bundle.arrayBuffer());
   const same = await deltaPlan({ origin: previous, bundle: result }, previous);
   assert.equal((await missingBytes(result, same.reuse)).size, 0);

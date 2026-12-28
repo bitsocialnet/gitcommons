@@ -315,6 +315,8 @@ type Editable = {
   previous?: Submission;
   /** Start in the editor. */
   open?: boolean;
+  /** Patches go to the default branch, so files from other branches and tags are only shown. */
+  readOnly?: boolean;
   /** A rendered view of the file, shown first with a switch to its source. */
   children?: ReactNode;
 };
@@ -333,6 +335,7 @@ export function EditableFile(props: Editable) {
   const version = other && (
     <a href={mirrorHref(other.repo, "files", other.sha, other.path)}>{other.sha.slice(0, 8)}</a>
   );
+  if (props.readOnly) return <Editor {...props} open={false} />;
   if (other && resumed)
     return (
       <>
@@ -379,6 +382,7 @@ function Editor({
   community,
   previous,
   open = false,
+  readOnly,
   children,
   closed,
 }: Editable & { closed?: () => void }) {
@@ -447,25 +451,29 @@ function Editor({
   if (!editing)
     return (
       <>
-        <div className="edit-start">
-          {!previous && children && (
-            <div className="view-switch" role="group" aria-label="View">
-              {(["Preview", "Code"] as const).map((name) => (
-                <button
-                  key={name}
-                  aria-pressed={(name === "Code") === code}
-                  onClick={() => setCode(name === "Code")}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-          )}
-          <button className="primary" onClick={() => setEditing(true)}>
-            <PencilLine size={15} />
-            {draft ? "Resume edit" : previous ? "Revise patch" : "Edit file"}
-          </button>
-        </div>
+        {(!readOnly || children) && (
+          <div className="edit-start">
+            {!previous && children && (
+              <div className="view-switch" role="group" aria-label="View">
+                {(["Preview", "Code"] as const).map((name) => (
+                  <button
+                    key={name}
+                    aria-pressed={(name === "Code") === code}
+                    onClick={() => setCode(name === "Code")}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {!readOnly && (
+              <button className="primary" onClick={() => setEditing(true)}>
+                <PencilLine size={15} />
+                {draft ? "Resume edit" : previous ? "Revise patch" : "Edit file"}
+              </button>
+            )}
+          </div>
+        )}
         {!previous && (children && !code ? children : <Code text={before} path={base.path} />)}
       </>
     );

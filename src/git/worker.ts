@@ -1,12 +1,13 @@
 import { save, saveSnapshot, state, storeVerified, type Origin } from "./library.ts";
-import { check, readObject } from "./pack.ts";
+import { check, mergeRefs, readObject } from "./pack.ts";
 import { signBranch, compatible, verify, checkOwner, type Owner } from "./identity.ts";
-import { checkedBundle, checkAdvance, preservesRecords } from "./sync.ts";
+import { checkedBundle, checkAdvance, checkNames, describe, preservesRecords } from "./sync.ts";
 import { commitEdit, repackUpdate } from "./create.ts";
+import { savedRefs } from "../refs.ts";
 import type { Acceptance } from "./import.ts";
 import { branchTarget, publicTarget, canReview, decide, readMessage } from "../inbox/messages.ts";
 import type { Mirror } from "../types.ts";
-import { parseTree } from "./graph.ts";
+import { parseTree, reaches } from "./graph.ts";
 
 self.onmessage = async ({
   data,
@@ -31,17 +32,17 @@ self.onmessage = async ({
       const { bytes, graph } = await checkedBundle(data.bundle, origin, (progress) =>
         self.postMessage({ progress }),
       );
-      const { history, index, roots, images, config } = graph;
-      const { sha, author, date, subject } = history[0];
-      const root = roots.get(sha)!;
+      const { history, index, roots, images, config, latest } = graph;
+      const root = roots.get(latest.sha)!;
       const entries = parseTree(readObject(new Uint8Array(bytes), index, root), index);
       const project: Mirror = {
         name: repo.split("/")[1],
         defaultBranch: graph.branch,
+        ...(origin.refs && { refs: graph.refs }),
         images,
         config,
-        head: { sha, author, date, subject },
-        snapshot: { origin, count: history.length, root, entries },
+        head: latest,
+        snapshot: { origin, count: graph.count, root, entries },
       };
       await storeVerified(bytes, (bundle) =>
         saveSnapshot({ bundle, project, history, index, roots }),
@@ -98,15 +99,22 @@ self.onmessage = async ({
         "Only the publisher can update this branch. Choose a new fork name.",
       );
     }
-    let result = await checkedBundle(bundle, invite, (progress) => self.postMessage({ progress }));
-    if (anchor && origin) checkAdvance(await verify(anchor), origin, result.graph.roots);
+    // An update of a saved copy keeps its default branch.
+    const known = invite ? undefined : copy?.project.defaultBranch;
+    let result = await checkedBundle(
+      bundle,
+      invite,
+      (progress) => self.postMessage({ progress }),
+      invite?.branch ?? known,
+    );
+    if (anchor && origin) checkAdvance(await verify(anchor), origin, result.graph);
     if (recovery && origin) {
       await checkOwner(origin, recovery.privateKey, recovery.vault.certificate);
       if (current && copy && current.seq > origin.seq) {
         // Reattach authority without replacing a newer local fast-forward.
         const latest = await verify(current);
         const local = await checkedBundle(copy.bundle, latest);
-        checkAdvance(origin, latest, local.graph.roots);
+        checkAdvance(origin, latest, local.graph);
         origin = latest;
         bundle = copy.bundle;
         result = local;
@@ -115,13 +123,17 @@ self.onmessage = async ({
       newVault = recovery.vault;
     }
     if (!origin) {
-      const { graph } = result;
       if (copy) {
+        const { graph } = result;
         check(
-          graph.roots.has(copy.project.head.sha) && graph.branch === copy.project.defaultBranch,
+          reaches(graph.commits, graph.head, copy.project.head.sha),
           "This update would replace unrelated history.",
         );
-        if (current && graph.head === current.head) {
+        // A bundle can leave out names that this copy already publishes.
+        const saved = savedRefs(copy.project);
+        const refs = mergeRefs(saved, graph.refs);
+        checkNames(saved, { refs, commits: graph.commits });
+        if (current && refs.length === saved.length && refs.every((r, i) => r.id === saved[i].id)) {
           // Nothing to save. Report only a snapshot that is still current.
           const latest = (await state(repo)).copy?.project;
           check(
@@ -132,14 +144,16 @@ self.onmessage = async ({
           self.postMessage({ project: latest, unchanged: true });
           return;
         }
-        if (current && !(await preservesRecords(copy.bundle, new Uint8Array(result.bytes)))) {
-          bundle = await repackUpdate(copy, new Uint8Array(result.bytes), graph);
-          result = await checkedBundle(bundle);
+        const bytes = new Uint8Array(result.bytes);
+        const complete = graph.refs.length === refs.length && (graph.tip ?? graph.head) === graph.head;
+        if (current && !(complete && (await preservesRecords(copy.bundle, bytes)))) {
+          bundle = await repackUpdate(copy, bytes, { ...graph, refs });
+          result = await checkedBundle(bundle, undefined, undefined, known);
           check(result.graph.head === graph.head, "Unexpected branch after packing.");
         }
       }
       const signed = await signBranch(
-        { repo, head: graph.head, branch: graph.branch, digest: result.hash, size: bundle.size },
+        await describe(repo, result, current),
         current,
         owner,
         vault?.certificate,
@@ -150,18 +164,16 @@ self.onmessage = async ({
       }
       origin = signed.origin;
     }
-    const {
-      bytes,
-      graph: { head, branch, images, config, index, roots, history },
-    } = result;
-    const { author, subject, date } = history[0];
+    const { bytes, graph } = result;
+    const { head, branch, images, config, index, roots, history } = graph;
     const project: Mirror = {
       name: repo.split("/")[1],
       defaultBranch: branch,
-      head: { sha: head, author, subject, date },
+      ...(origin.refs && { refs: graph.refs }),
+      head: graph.latest,
       images,
       config,
-      replica: { ...origin, publisher: Boolean(owner || signingKey), count: history.length },
+      replica: { ...origin, publisher: Boolean(owner || signingKey), count: graph.count },
     };
     self.postMessage({ progress: 0.95 });
     const decision =

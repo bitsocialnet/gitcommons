@@ -32,7 +32,7 @@ test("branch names may contain non-ASCII whitespace but not ASCII spaces or cont
   assert.equal(bundleHeader(header("refs/heads/rel\u00a0next")).branch, "rel\u00a0next");
   assert.equal(bundleHeader(header("refs/heads/p2p/\u3000\u2028x")).branch, "p2p/\u3000\u2028x");
   for (const name of ["rel next", "rel\tnext", "a\x7fb", "a~1"])
-    assert.throws(() => bundleHeader(header("refs/heads/" + name)), /one branch/);
+    assert.throws(() => bundleHeader(header("refs/heads/" + name)), /branches and tags|branch or tag name/);
 });
 
 test("a shared subtree cannot hide tree nesting beyond the limit", (t) => {
