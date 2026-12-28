@@ -1,0 +1,251 @@
+#!/usr/bin/env node
+// Git runs this program for gitcommons:: remotes. It keeps the publisher key on
+// this computer, signs each push here and uploads the signed bundle. For reads,
+// it checks the signed commit against the key in the URL before Git fetches it.
+// See docs/git-host.md.
+import { execFileSync, spawnSync } from "node:child_process";
+import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes } from "node:crypto";
+import {
+  closeSync, existsSync, mkdirSync, mkdtempSync, openAsBlob, openSync, readFileSync, renameSync, rmSync, writeFileSync,
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { createInterface } from "node:readline";
+import { repackUpdate } from "../src/git/create.ts";
+import { cloneUrl, hostName, hostRoute, parseHosted, publish, readBranch, readHosted } from "../src/git/host.ts";
+import { compatible, descriptor, parseDescriptor, signBranch } from "../src/git/identity.ts";
+import { indexPack, MAX_BUNDLE } from "../src/git/pack.ts";
+import { checkedBundle, readSeed, seedFile } from "../src/git/sync.ts";
+
+const home =
+  process.env.GITCOMMONS_HOME ||
+  join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "gitcommons");
+const say = (text) => process.stderr.write(text + "\n");
+
+function store(path, data) {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const next = path + "." + process.pid;
+  writeFileSync(next, data, { mode: 0o600 });
+  renameSync(next, path);
+}
+function loadKey() {
+  const path = join(home, "key.pem");
+  if (!existsSync(path)) {
+    const { privateKey } = generateKeyPairSync("ed25519");
+    mkdirSync(home, { recursive: true, mode: 0o700 });
+    // Never replace a key that another process has just created.
+    writeFileSync(path, privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600, flag: "wx" });
+    say("Created a publisher key in " + path + ". Back it up. It cannot be recovered or replaced.");
+  }
+  const key = createPrivateKey(readFileSync(path));
+  if (key.asymmetricKeyType !== "ed25519") throw new Error(path + " is not an Ed25519 key.");
+  const publicKey = Buffer.from(createPublicKey(key).export({ format: "jwk" }).x, "base64url");
+  return { key, publicKey: publicKey.toString("hex") };
+}
+
+const git = (args, options) =>
+  execFileSync("git", args, { maxBuffer: MAX_BUNDLE, stdio: ["pipe", "pipe", "inherit"], ...options });
+const succeeds = (...args) => spawnSync("git", args, { stdio: "ignore" }).status === 0;
+
+async function helper(address) {
+  const target = parseHosted(address);
+  if (!target)
+    throw new Error("Use gitcommons::https://<host>/<publisher key>/<owner>/<repo>. A name alone does not identify a publisher.");
+  const state = join(home, "repos", target.publicKey, ...target.repo.split("/"));
+  const paths = { seen: state + ".branch", seed: state + ".gcseed", seq: state + ".seq", lock: state + ".lock" };
+  const read = (path) => (existsSync(path) ? readFileSync(path, "utf8") : undefined);
+  const seen = () => {
+    const text = read(paths.seen);
+    return text && parseDescriptor(text);
+  };
+
+  let tip;
+  async function list(pushing) {
+    tip = await readBranch(target);
+    const last = seen();
+    if (tip && last) {
+      if (tip.seq >= last.seq) compatible(last, tip);
+      else {
+        compatible(tip, last);
+        // The next push can bring this host up to date. Never read from it.
+        if (!pushing)
+          throw new Error("The host offers revision " + tip.seq + ", older than revision " + last.seq + " seen before.");
+      }
+    }
+    if (tip) return tip.head + " refs/heads/" + tip.branch + "\n@refs/heads/" + tip.branch + " HEAD\n";
+    if (!pushing) throw new Error("This host has no copy of " + target.repo + " from this publisher.");
+    return "";
+  }
+
+  function fetch(lines) {
+    for (const line of lines)
+      if (line.split(" ")[1] !== tip.head) throw new Error("Git asked for a commit that is not signed.");
+    // Ask for the signed commit itself. Its ID covers all of its content.
+    // Limit protocols so a url.insteadOf rule cannot run this helper again.
+    git(
+      [
+        ...["-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.http.allow=always"],
+        ...["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules"],
+        ...[cloneUrl(target), tip.head],
+      ],
+      { stdio: ["ignore", 2, "inherit"] },
+    );
+    store(paths.seen, descriptor(tip));
+  }
+
+  // The newest signed revision this publisher has, with its bundle.
+  async function latest() {
+    const saved = existsSync(paths.seed) ? await readSeed(await openAsBlob(paths.seed)) : undefined;
+    if (!tip || (saved && saved.origin.seq >= tip.seq)) return saved;
+    const { bundle } = await readHosted(target, tip, saved);
+    await checkedBundle(bundle, tip);
+    return { origin: tip, bundle };
+  }
+
+  // Pack what the published branch lacks, compressed against its files. Git then
+  // adds those base objects back, so the pack can be read on its own.
+  function pack(head, published) {
+    const flags = ["pack-objects", "--revs", "--stdout", "--delta-base-offset", "-q"];
+    if (!published) return git(flags, { input: head + "\n" });
+    const thin = git([...flags, "--thin"], { input: head + "\n^" + published + "\n" });
+    const work = mkdtempSync(join(tmpdir(), "gitcommons-push-"));
+    try {
+      const file = join(work, "new.pack");
+      git(["index-pack", "--stdin", "--fix-thin", file], { input: thin });
+      return readFileSync(file);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  }
+
+  async function sign(head, branch, base, key) {
+    const native = Buffer.concat([
+      Buffer.from("# v2 git bundle\n" + head + " HEAD\n" + head + " refs/heads/" + branch + "\n\n"),
+      pack(head, base?.origin.head),
+    ]);
+    let bundle = new Blob([native]);
+    if (base) {
+      // Keep the published records in place, so followers fetch only new ones.
+      const { index } = indexPack(new Uint8Array(await base.bundle.arrayBuffer()));
+      const copy = { index, bundle: base.bundle, project: { defaultBranch: branch } };
+      bundle = await repackUpdate(copy, native, { head, index: indexPack(native).index });
+    }
+    const { hash } = await checkedBundle(bundle);
+    const current = base?.origin ?? {
+      repo: target.repo, branch, publicKey: target.publicKey, key: randomBytes(24).toString("hex"),
+      seq: 0, head, digest: hash, size: bundle.size, signature: "",
+    };
+    // Use up the number before the upload. If the answer is lost, the next push
+    // must not sign different content under the same number.
+    const seq = Math.max(current.seq, Number(read(paths.seq) ?? 0));
+    store(paths.seq, String(seq + 1));
+    const { origin } = await signBranch(
+      { repo: target.repo, branch, head, digest: hash, size: bundle.size },
+      { ...current, seq },
+      key,
+      current.certificate,
+    );
+    return { origin, bundle };
+  }
+
+  async function pushBranch(source, branch, dryRun) {
+    const { key: secret, publicKey } = loadKey();
+    if (publicKey !== target.publicKey)
+      throw new Error("This computer has no signing key for publisher " + target.publicKey + ".");
+    if (git(["rev-parse", "--is-shallow-repository"]).toString().trim() === "true")
+      throw new Error("This clone is shallow. Run git fetch --unshallow first.");
+    const head = git(["rev-parse", "--verify", "--quiet", "--end-of-options", source + "^{commit}"]).toString().trim();
+    const base = await latest();
+    const last = seen();
+    if (last && last.seq > (base?.origin.seq ?? 0))
+      throw new Error("The host offers an older revision than one seen before. Push to a host that has revision " + last.seq + ".");
+    if (base) {
+      const { head: published, branch: name } = base.origin;
+      if (branch !== name) throw new Error("This repository publishes the " + name + " branch only.");
+      if (!succeeds("cat-file", "-e", published + "^{commit}")) throw new Error("Fetch the published commits first.");
+      if (!succeeds("merge-base", "--is-ancestor", published, head))
+        throw new Error("Published history cannot be rewritten. Merge or rebase onto the published branch.");
+    }
+    if (dryRun) return;
+    const key = await crypto.subtle.importKey(
+      "pkcs8", secret.export({ type: "pkcs8", format: "der" }), "Ed25519", false, ["sign"],
+    );
+    // A new or outdated host gets the revision that is already signed.
+    const next = base?.origin.head === head ? base : await sign(head, branch, base, key);
+    say("Uploading signed revision " + next.origin.seq + "…");
+    const { created } = await publish(target, next);
+    store(paths.seed, new Uint8Array(await seedFile(next).arrayBuffer()));
+    store(paths.seen, descriptor(next.origin));
+    if (created) {
+      say("Clone:  git clone " + cloneUrl(target));
+      say("Browse: open " + hostRoute(target) + " in any GitCommons app");
+    }
+  }
+
+  async function push(lines, dryRun) {
+    const branches = lines.filter((line) => line.includes(":refs/heads/"));
+    let result = "";
+    mkdirSync(dirname(state), { recursive: true, mode: 0o700 });
+    let lock;
+    try {
+      lock = openSync(paths.lock, "wx");
+    } catch {
+      throw new Error("Another push is running. If it is not, delete " + paths.lock + ".");
+    }
+    try {
+      for (const line of lines) {
+        const [, source, ref] = /^push \+?([^:]*):(.+)$/.exec(line) ?? [];
+        try {
+          if (!ref?.startsWith("refs/heads/")) throw new Error("A repository publishes one branch. Tags are not supported yet.");
+          if (!source) throw new Error("Deleting is not supported yet. Ask the operator of the host.");
+          if (!tip && branches.length > 1) throw new Error("Push the branch to publish by itself first.");
+          await pushBranch(source, ref.slice(11), dryRun);
+          result += "ok " + ref + "\n";
+        } catch (e) {
+          result += "error " + ref + " " + e.message.replace(/\s+/g, " ") + "\n";
+        }
+      }
+    } finally {
+      closeSync(lock);
+      rmSync(paths.lock, { force: true });
+    }
+    return result;
+  }
+
+  let batch = [];
+  let dryRun = false;
+  for await (const line of createInterface({ input: process.stdin })) {
+    const reply = (text) => process.stdout.write(text + "\n");
+    if (line === "capabilities") reply("fetch\npush\noption\n");
+    else if (line.startsWith("option ")) {
+      const dry = /^option dry-run (true|false)$/.exec(line);
+      if (dry) dryRun = dry[1] === "true";
+      reply(dry ? "ok" : "unsupported");
+    } else if (line.startsWith("list")) reply(await list(line === "list for-push"));
+    else if (/^(fetch|push) /.test(line)) batch.push(line);
+    else if (line === "" && batch.length) {
+      const lines = batch;
+      batch = [];
+      if (lines[0].startsWith("push ")) reply(await push(lines, dryRun));
+      else {
+        fetch(lines);
+        reply("");
+      }
+    } else if (line === "") return;
+    else throw new Error("Unexpected request from Git.");
+  }
+}
+
+const [first, address] = process.argv.slice(2);
+try {
+  if (address) await helper(address);
+  else if (first === "key") console.log(loadKey().publicKey);
+  else {
+    say("Usage: git-remote-gitcommons key\nGit runs this program for gitcommons::https://… remotes. See docs/git-host.md.");
+    process.exitCode = 1;
+  }
+} catch (e) {
+  say("gitcommons: " + e.message);
+  // Git keeps stdin open while it waits for this process to end.
+  process.exit(1);
+}

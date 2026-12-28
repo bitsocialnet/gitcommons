@@ -1,0 +1,169 @@
+// Client for a repository host, shared by the browser and git-remote-gitcommons.
+// A host only stores signed revisions. Callers name the publisher key they
+// expect, and nothing a host returns is used before its signature is checked.
+import { isRepo } from "../project.ts";
+import { compatible, descriptor, parseDescriptor, verify, type Origin } from "./identity.ts";
+import { check } from "./pack.ts";
+import { deltaPlan, missingBytes, recordsStart, type Seed } from "./sync.ts";
+
+export type Hosted = { host: string; publicKey: string; repo: string };
+
+const isLoopback = (name: string) =>
+  name === "localhost" || name.endsWith(".localhost") || name === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(name);
+export function hostOrigin(value: string) {
+  const text = value.trim();
+  const named = /^https?:\/\//i.test(text);
+  check(named || !text.includes("://"), "Use an https:// address for the repository host.");
+  const url = URL.parse(named ? text : "https://" + text);
+  check(url?.hostname, "Enter a repository host such as git.example.org.");
+  if (!named && isLoopback(url.hostname)) url.protocol = "http:";
+  check(
+    (url.protocol === "https:" || isLoopback(url.hostname)) &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash &&
+      url.pathname === "/",
+    "Use an https:// address without a path or credentials for the repository host.",
+  );
+  return url.origin;
+}
+export const hostName = (host: string) => new URL(host).host;
+const base = ({ host, publicKey, repo }: Hosted) => host + "/" + publicKey + "/" + repo;
+export const cloneUrl = (target: Hosted) => base(target) + ".git";
+export const hostRoute = ({ host, publicKey, repo }: Hosted) =>
+  "#/host/" + hostName(host) + "/" + publicKey + "/" + repo;
+
+function hosted(host: string, publicKey: string, path: string): Hosted | undefined {
+  const repo = path.toLowerCase();
+  return isRepo(repo) && !repo.endsWith(".git")
+    ? { host: hostOrigin(host), publicKey, repo }
+    : undefined;
+}
+// A clone address, with or without the remote helper's prefix.
+export function parseHosted(text: string) {
+  const match =
+    /^(?:gitcommons::)?(https?:\/\/[^/?#]+)\/([0-9a-f]{64})\/([^/?#]+\/[^/?#]+?)(?:\.git)?\/?$/.exec(
+      text.trim(),
+    );
+  return match ? hosted(match[1], match[2], match[3]) : undefined;
+}
+export function parseHostRoute(hash: string) {
+  const match = /^#\/host\/([^/?#]+)\/([0-9a-f]{64})\/([^/?#]+\/[^/?#]+)$/.exec(hash);
+  return match ? hosted(match[1], match[2], match[3]) : undefined;
+}
+
+async function request(url: string, init: RequestInit) {
+  try {
+    return await fetch(url, { credentials: "omit", cache: "no-store", redirect: "error", ...init });
+  } catch (cause) {
+    if (init.signal?.aborted) throw cause;
+    throw new Error("Could not reach the repository host at " + new URL(url).host + ".", { cause });
+  }
+}
+async function read(response: Response, limit: number, progress?: (bytes: number) => void) {
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  let length = 0;
+  const stream = response.body?.getReader();
+  while (stream) {
+    const { done, value } = await stream.read();
+    if (done) break;
+    length += value.length;
+    if (length > limit) {
+      await stream.cancel().catch(() => {});
+      throw new Error("The repository host sent more data than expected.");
+    }
+    parts.push(value);
+    progress?.(length);
+  }
+  return new Blob(parts);
+}
+async function accepted(response: Response) {
+  if (response.ok) return;
+  // This text reaches a terminal or a page. Keep one printable line.
+  const text = await read(response, 2048).then((body) => body.text(), () => "");
+  const reason = text.replace(/[^\x20-\x7e]+/g, " ").trim();
+  throw new Error(reason || "The repository host returned HTTP " + response.status + ".");
+}
+
+export async function readBranch(target: Hosted, signal?: AbortSignal): Promise<Origin | undefined> {
+  const response = await request(base(target) + "/branch", { signal });
+  if (response.status === 404) return undefined;
+  await accepted(response);
+  const origin = await verify(parseDescriptor((await (await read(response, 8193)).text()).trim()));
+  check(
+    origin.publicKey === target.publicKey && origin.repo === target.repo,
+    "The host returned a repository signed by another publisher.",
+  );
+  return origin;
+}
+
+async function range(
+  target: Hosted,
+  { digest, size }: Origin,
+  start: number,
+  end: number,
+  signal?: AbortSignal,
+  progress?: (bytes: number) => void,
+) {
+  const response = await request(base(target) + "/bundles/" + digest, {
+    signal,
+    headers: { Range: "bytes=" + start + "-" + (end - 1) },
+  });
+  await accepted(response);
+  check(
+    response.status === 206 &&
+      response.headers.get("Content-Range") === "bytes " + start + "-" + (end - 1) + "/" + size,
+    "The host returned a different part of the bundle.",
+  );
+  const part = await read(response, end - start, progress);
+  check(part.size === end - start, "The download was interrupted. Try again.");
+  return part;
+}
+const opening = (target: Hosted, origin: Origin, signal?: AbortSignal) =>
+  range(target, origin, 0, Math.min(16384, origin.size), signal);
+
+// The result is unverified. Pass it to checkedBundle or the import worker.
+export async function readHosted(
+  target: Hosted,
+  origin: Origin,
+  saved?: Seed,
+  signal?: AbortSignal,
+  progress: (bytes: number, expected: number) => void = () => {},
+) {
+  const { reuse, restore } = await deltaPlan(saved, origin);
+  const expected = origin.size - reuse;
+  if (!expected) return { bundle: saved!.bundle, wireBytes: 0 };
+  if (!reuse) {
+    const bundle = await range(target, origin, 0, origin.size, signal, (n) => progress(n, expected));
+    return { bundle, wireBytes: expected };
+  }
+  // The new records follow the ones already saved here. Fetch the bundle and
+  // pack headers, then everything after the shared records.
+  const head = await opening(target, origin, signal);
+  const start = await recordsStart(head);
+  const rest = await range(target, origin, start + reuse, origin.size, signal, (n) =>
+    progress(start + n, expected),
+  );
+  return { bundle: await restore(new Blob([head.slice(0, start), rest])), wireBytes: expected };
+}
+
+// Uploads only the records the host lacks. The signature authorizes the
+// upload, so there is nothing to sign in to.
+export async function publish(target: Hosted, { origin, bundle }: Seed, signal?: AbortSignal) {
+  const current = await readBranch(target, signal);
+  let reuse = 0;
+  if (current) {
+    compatible(current, origin);
+    if (current.seq === origin.seq) return { created: false, wireBytes: 0 };
+    reuse = current.size - (await recordsStart(await opening(target, current, signal))) - 20;
+  }
+  const wire = await missingBytes(bundle, reuse);
+  const response = await request(base(target) + (current ? "?base=" + current.digest : ""), {
+    method: "PUT",
+    signal,
+    body: new Blob([descriptor(origin) + "\n", wire]),
+  });
+  await accepted(response);
+  return { created: !current, wireBytes: wire.size };
+}

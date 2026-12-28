@@ -11,6 +11,7 @@
   "scripts": {
     "type-check": "tsc --noEmit",
     "seed": "node scripts/seed.js",
+    "host": "node scripts/host.js",
     "mirror": "node scripts/mirror.js",
     "projects": "node scripts/projects.js",
     "start": "node scripts/start-dev.js",
