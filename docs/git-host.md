@@ -2,7 +2,7 @@
 
 A repository host is an always-on machine that accepts signed pushes, serves `git clone` and keeps a repository reachable by browsers after every tab is closed. It stores what the publisher signed. It never holds a signing key, and anyone can run one with the same command.
 
-This is a design with a localhost prototype. Nothing is deployed. [Try the prototype](#try-it-on-localhost) or see [what is missing before a public host](#before-a-public-host).
+This is a design with a working localhost prototype. Nothing is deployed. [Try the prototype](#try-it-on-localhost) or see [what is missing before a public host](#before-a-public-host).
 
 ## Decisions
 
@@ -42,7 +42,8 @@ The host applies these rules to every upload, whoever sends it.
 | --- | --- |
 | Signed by another key, or altered after signing | Refused, `403` |
 | An older revision, or a different revision with the same number | Refused, `409` |
-| History that drops the published commit | Refused, `409` |
+| History that drops the published commit | Refused, `422` |
+| Damaged, incomplete or oversized data | Refused, `400` or `422` |
 | The revision it already has | Accepted, nothing changes |
 
 A plain `git push https://…` is refused with instructions for installing the helper.
@@ -88,11 +89,11 @@ The signed revision contains the room secret used in peer invites. **Publishing 
 
 ## 4. Choosing a host
 
-**Advanced settings → Repository host** offers three choices, stored in the browser.
+**Settings → Repository host** sits next to the other replaceable services and is stored with them in the browser. It offers three choices.
 
-- **Default** uses the host set by `VITE_GIT_HOST_URL` when the site was built. No default exists yet, so an ordinary build shows that none is configured.
-- **Custom** takes any HTTPS origin, or HTTP on this computer.
-- **Off** removes host actions and stops host links from contacting anything. Peer transfers keep working.
+- **Default**, an empty field, uses the host set by `VITE_GIT_HOST_URL` when the site was built. No default exists yet, so an ordinary build shows that none is configured.
+- **Custom** takes any HTTPS origin, or HTTP on `localhost` and `127.0.0.1`. The page's security policy allows nothing else.
+- **Off**, the cleared checkbox, removes host actions and stops host links from contacting anything. It keeps a custom address for later. Peer transfers keep working.
 
 The chosen host is where **Publish to host** sends a repository and where an existing copy looks for updates. A host link names its own host, and the page shows that host and the publisher key before downloading the repository.
 
@@ -111,14 +112,14 @@ The default host has no special position.
 | Objects per repository | 150,000 | Existing verifier |
 | Expanded history | 4 GiB | Existing verifier |
 | Verification | 180 seconds, one at a time | Separate thread, stopped when it runs over |
-| Uploads in progress | 4 | Later ones get `503` |
+| Uploads in progress | 4 | Counted after the signature check. Later ones get `503` |
 | Git clone processes | 16, for 10 minutes each | Later ones get `503` |
 | Per publisher | 1 GiB, `--quota` | Before the upload |
 | Per host | 10 GiB, `--capacity` | Before the upload |
 
 Quotas count bundle bytes. The host also keeps a Git copy of the current and previous revision for clones, so plan for about three times that on disk.
 
-**Admission.** Keys are free, so a per-key quota does not limit someone who makes many keys. A host therefore refuses new publishers unless the operator names them with `--allow <key>` or starts it with `--open`. A public host needs a real admission step, such as a Bitsocial account or payment, plus per-address rate limits at its proxy.
+**Admission.** Keys are free, so a per-key quota does not limit someone who makes many keys. A host therefore refuses every upload unless the operator names the publisher with `--allow <key>` or starts it with `--open`. A public host needs a real admission step, such as a Bitsocial account or payment, plus per-address rate limits at its proxy.
 
 **Deletion is designed but not built.** `git push --delete` should sign a statement naming the host, the repository and the last revision. The host then deletes the files and keeps that revision number, because the signature alone authorizes uploads and an old copy could otherwise be uploaded again. A newer revision would publish the repository again. An operator needs a separate block that the publisher cannot lift. Neither can recall copies that peers already hold.
 
@@ -164,4 +165,5 @@ The push also prints a `#/host/…` link. Append it to the address of any GitCom
 - **Tags and more than one branch.** A signed revision covers one branch, so releases cannot be pushed. This is the largest gap for ordinary Git use and needs a new signed format, not a change to the host.
 - **Install without a checkout.** The helper needs Node and this repository. Package it separately.
 - **Patches.** The host does not carry the [patch inbox](patch-inbox.md). `corepack yarn seed --patches` still does.
+- **Faster checks.** Each push re-checks the whole history on both sides. On a laptop with 5chan's 4,401 commits (73 MB), the first push took 12 seconds, a one-line update sent 536 bytes but took 16 seconds, and a clone took 1 second. The host used about 900 MB of memory. Checking only new objects against an already verified copy would fix this.
 - **Isolation.** Run the host as its own user behind a TLS proxy. It runs Git on data that strangers signed.
