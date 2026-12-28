@@ -59,6 +59,10 @@ async function helper(address) {
     const text = read(paths.seen);
     return text && parseDescriptor(text);
   };
+  // Another process may have seen a newer revision in the meantime. Keep it.
+  function remember(origin) {
+    if (origin.seq > (seen()?.seq ?? 0)) store(paths.seen, descriptor(origin));
+  }
 
   let tip;
   async function list(pushing) {
@@ -73,6 +77,8 @@ async function helper(address) {
           throw new Error("The host offers revision " + tip.seq + ", older than revision " + last.seq + " seen before.");
       }
     }
+    // Git skips the fetch when it already has the commit, so record it here.
+    if (tip) remember(tip);
     if (tip) return tip.head + " refs/heads/" + tip.branch + "\n@refs/heads/" + tip.branch + " HEAD\n";
     if (!pushing) throw new Error("This host has no copy of " + target.repo + " from this publisher.");
     return "";
@@ -91,7 +97,6 @@ async function helper(address) {
       ],
       { stdio: ["ignore", 2, "inherit"] },
     );
-    store(paths.seen, descriptor(tip));
   }
 
   // This copy was fully checked before it was signed. Confirm that it is intact,
@@ -193,7 +198,7 @@ async function helper(address) {
     say("Uploading signed revision " + next.origin.seq + "…");
     const { created } = await publish(target, next);
     store(paths.seed, new Uint8Array(await seedFile(next).arrayBuffer()));
-    store(paths.seen, descriptor(next.origin));
+    remember(next.origin);
     if (created) {
       say("Clone:  git clone " + cloneUrl(target));
       say("Browse: open " + hostRoute(target) + " in any GitCommons app");

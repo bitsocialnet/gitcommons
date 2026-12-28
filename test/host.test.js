@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { createPrivateKey, randomBytes } from "node:crypto";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer, get, request } from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -33,8 +33,9 @@ function setup(t) {
     const child = spawn(
       process.execPath,
       ["scripts/host.js", "--store", join(dir, "store"), "--port", "0", ...args],
-      { cwd: root, stdio: ["ignore", "pipe", "inherit"] },
+      { cwd: root, stdio: ["ignore", "pipe", "pipe"] },
     );
+    child.stderr.pipe(process.stderr);
     children.add(child);
     for await (const line of createInterface({ input: child.stdout }))
       if (line.startsWith("Host: ")) return { address: line.slice(6), child };
@@ -329,6 +330,78 @@ test("readers refuse a host that substitutes a publisher, a commit or an older r
   await bob.git("clone", "-q", "gitcommons::" + cloneUrl(honest), "copy");
   answer = { branch: descriptor(one.origin) };
   assert.match((await bob.tryGit("-C", "copy", "fetch", remote)).err, /older than revision 2/);
+  // Listing alone counts as seeing it, because Git skips a fetch it does not need.
+  const carol = person("carol");
+  await carol.git("ls-remote", "gitcommons::" + cloneUrl(honest));
+  assert.match((await carol.tryGit("ls-remote", remote)).err, /older than revision 2/);
+});
+
+test("pushes do not disturb downloads and clones in progress", async (t) => {
+  const { dir, host, person } = setup(t);
+  const { address } = await host("--open");
+  const alice = person("alice");
+  const target = { host: address, publicKey: await alice.key(), repo: "alice/grove" };
+  const remote = "gitcommons::" + cloneUrl(target);
+  await alice.git("init", "-q", "-b", "main", "work");
+  // Larger than the buffers between the host and a client that stops reading.
+  writeFileSync(join(dir, "work", "noise.bin"), randomBytes(24 * 1024 * 1024));
+  const first = await alice.commit("work", "One\n");
+  await alice.git("-C", "work", "push", remote, "main");
+  const origin = await readBranch(target);
+
+  const bundle = await new Promise((done, fail) =>
+    get(cloneUrl(target).slice(0, -4) + "/bundles/" + origin.digest, done).on("error", fail),
+  );
+  // Git has started, but its request is not complete yet.
+  const listing = request(cloneUrl(target) + "/git-upload-pack", {
+    method: "POST",
+    headers: { "Git-Protocol": "version=2" },
+  });
+  const listed = new Promise((done, fail) => listing.on("response", done).on("error", fail));
+  listing.write("0014command=ls-refs\n");
+  await new Promise((done) => setTimeout(done, 300));
+
+  for (const text of ["Two\n", "Three\n"]) {
+    await alice.commit("work", text);
+    await alice.git("-C", "work", "push", remote, "main");
+  }
+  const parts = [];
+  for await (const part of bundle) parts.push(part);
+  assert.equal(await digest(Buffer.concat(parts)), origin.digest);
+  listing.end("0000");
+  let refs = "";
+  for await (const part of await listed) refs += part;
+  assert.match(refs, new RegExp(first + " refs/heads/main"));
+
+  // The same content under a newer number keeps the copy that clones are using.
+  const three = await hosted(target);
+  const copy = join(dir, "store", target.publicKey, "alice", "grove", "git", three.origin.digest);
+  const before = statSync(copy).ino;
+  const { repo, branch, head, digest: hash, size } = three.origin;
+  const again = await signBranch({ repo, branch, head, digest: hash, size }, three.origin, await alice.signer());
+  assert.equal((await put(target, await seedFile({ origin: again.origin, bundle: three.bundle }))).status, 200);
+  assert.equal((await readBranch(target)).seq, three.origin.seq + 1);
+  assert.equal(statSync(copy).ino, before);
+});
+
+test("a host tries peers again after they could not be reached", async (t) => {
+  const { host, person } = setup(t);
+  const { address, child } = await host("--open", "--peers", "--tracker", "invalid");
+  let failures = 0;
+  const twice = new Promise((done) =>
+    child.stderr.on("data", (text) => {
+      failures += String(text).split("Peers unavailable").length - 1;
+      if (failures === 2) done();
+    }),
+  );
+  const alice = person("alice");
+  const target = { host: address, publicKey: await alice.key(), repo: "alice/grove" };
+  await alice.git("init", "-q", "-b", "main", "work");
+  for (const text of ["One\n", "Two\n"]) {
+    await alice.commit("work", text);
+    await alice.git("-C", "work", "push", "gitcommons::" + cloneUrl(target), "main");
+  }
+  await twice;
 });
 
 test("a push without the signing key fails and leaves no new key behind", async (t) => {

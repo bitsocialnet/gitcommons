@@ -7,8 +7,8 @@
 // replaced, so every published revision can be cloned. Run one process per store.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { createReadStream, createWriteStream, openAsBlob } from "node:fs";
-import { mkdir, open, readdir, rename, rm } from "node:fs/promises";
+import { createReadStream, createWriteStream, existsSync, openAsBlob } from "node:fs";
+import { mkdir, readdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Worker } from "node:worker_threads";
@@ -92,6 +92,21 @@ export async function openStore({ directory, allow = [], open: anyone = false, q
   const key = ({ publicKey, repo }) => publicKey + "/" + repo;
   const folder = (id) => join(directory, id.publicKey, ...id.repo.split("/"));
   const seedPath = (id) => join(folder(id), "repository.gcseed");
+  const gitPath = (id, digest) => join(folder(id), "git", digest);
+  // How many Git processes are reading each bare copy.
+  const readers = new Map();
+  function borrow(id, digest) {
+    const path = gitPath(id, digest);
+    readers.set(path, (readers.get(path) ?? 0) + 1);
+    return {
+      path,
+      release() {
+        const left = readers.get(path) - 1;
+        if (left) readers.set(path, left);
+        else readers.delete(path);
+      },
+    };
+  }
 
   async function read(id) {
     try {
@@ -189,14 +204,16 @@ export async function openStore({ directory, allow = [], open: anyone = false, q
         });
         const copies = join(folder(id), "git");
         await mkdir(copies, { recursive: true, mode: 0o700 });
-        await rm(join(copies, origin.digest), { recursive: true, force: true });
-        await rename(bare, join(copies, origin.digest));
+        // Copies move in and out in one step, so one that exists is complete. The
+        // saved revision uses it when a publisher signs the same content again.
+        if (!existsSync(gitPath(id, origin.digest))) await rename(bare, gitPath(id, origin.digest));
         await rename(seed, seedPath(id));
         sizes.set(key(id), origin.size);
-        // A clone that has read the previous tip may still be fetching it.
+        // A clone that has read the previous tip may still be fetching it. Any other
+        // copy that Git is reading waits for the next push.
         for (const digest of await readdir(copies))
-          if (digest !== origin.digest && digest !== old?.digest)
-            await rm(join(copies, digest), { recursive: true, force: true });
+          if (digest !== origin.digest && digest !== old?.digest && !readers.has(gitPath(id, digest)))
+            await rename(gitPath(id, digest), join(work, digest));
         return { origin, changed: true, wireBytes: expected };
       });
     } finally {
@@ -234,7 +251,7 @@ export async function openStore({ directory, allow = [], open: anyone = false, q
   return {
     read,
     receive,
-    gitPath: (id, digest) => join(folder(id), "git", digest),
+    borrow,
     list: () =>
       [...sizes.keys()].map((name) => ({ publicKey: name.slice(0, 64), repo: name.slice(65) })),
   };

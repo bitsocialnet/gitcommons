@@ -104,6 +104,7 @@ async function serveGit(req, res, id, advertise) {
   if (!seed) return send(res, 404, "This host has no such repository.");
   if (clones >= MAX_CLONES) throw new Refused(503, "The host is busy. Try again shortly.");
   clones++;
+  const copy = store.borrow(id, seed.origin.digest);
   const version = /^version=[012]$/.test(req.headers["git-protocol"] ?? "")
     ? req.headers["git-protocol"]
     : "";
@@ -114,7 +115,7 @@ async function serveGit(req, res, id, advertise) {
       ...["-c", "uploadpack.allowReachableSHA1InWant=true", "-c", "uploadpack.allowFilter=true"],
       ...["upload-pack", "--strict", "--stateless-rpc"],
       ...(advertise ? ["--advertise-refs"] : []),
-      store.gitPath(id, seed.origin.digest),
+      copy.path,
     ],
     { env: { ...gitEnv, GIT_PROTOCOL: version }, stdio: ["pipe", "pipe", "ignore"] },
   );
@@ -150,6 +151,7 @@ async function serveGit(req, res, id, advertise) {
   } finally {
     clearTimeout(timer);
     child.kill();
+    copy.release();
     clones--;
   }
 }
@@ -239,21 +241,29 @@ async function join(id) {
   if (rooms.size >= MAX_ROOMS)
     return console.log(id.repo + " · HTTPS only, " + MAX_ROOMS + " repositories already use peers");
   rooms.set(name, seed);
-  await import("./node-rtc.js");
-  const { openSwarm } = await import("../src/git/transfer.ts");
-  await openSwarm({
-    anchor: seed.origin,
-    local: () => rooms.get(name),
-    serve: true,
-    follow: true,
-    tracker: args.tracker,
-    signal: stop.signal,
-    progress: () => {},
-    received: async (bundle, origin) => {
-      await save(id, undefined, seedFile({ origin, bundle }).stream()[Symbol.asyncIterator]());
-      rooms.set(name, await store.read(id));
-    },
-  });
+  const room = new AbortController();
+  try {
+    await import("./node-rtc.js");
+    const { openSwarm } = await import("../src/git/transfer.ts");
+    await openSwarm({
+      anchor: seed.origin,
+      local: () => rooms.get(name),
+      serve: true,
+      follow: true,
+      tracker: args.tracker,
+      signal: AbortSignal.any([stop.signal, room.signal]),
+      progress: () => {},
+      received: async (bundle, origin) => {
+        await save(id, undefined, seedFile({ origin, bundle }).stream()[Symbol.asyncIterator]());
+        rooms.set(name, await store.read(id));
+      },
+    });
+  } catch (e) {
+    // The next revision tries again.
+    room.abort();
+    rooms.delete(name);
+    throw e;
+  }
 }
 
 server.on("error", (e) => {
