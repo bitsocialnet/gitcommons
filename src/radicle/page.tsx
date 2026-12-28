@@ -58,6 +58,7 @@ function Markdown({ text, seed, rid, sha, path = "" }: { text: string; seed: str
       FORBID_TAGS: ["style", "form", "input", "button", "iframe", "svg", "math"],
       ALLOWED_ATTR: ["href", "src", "alt", "title", "width", "height", "open"],
     });
+    if (!fragment) return "";
     for (const el of fragment.querySelectorAll("a[href], img[src]")) {
       const image = el.tagName === "IMG";
       const attr = image ? "src" : "href";

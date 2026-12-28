@@ -57,6 +57,7 @@ function readmeContent(
     ALLOWED_ATTR: ["href", "src", "alt", "height", "width", "align", "data-path", "open"],
     ALLOW_DATA_ATTR: false,
   });
+  if (!fragment) return "";
   const path =
     file ?? (fragment.querySelector("[data-path]")?.getAttribute("data-path") || "README.md");
   const revision = encodeURIComponent(branch || "HEAD");

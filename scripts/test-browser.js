@@ -457,9 +457,29 @@ async function suite() {
   await a.locator(".intro a[href='#/new']").click();
   await a.locator("[name=repo]").fill("local/grove");
   await a.locator("[name=author]").fill("Alice");
-  await a.locator("[name=readme]").fill("# Offline Git\n" + randomBytes(32000).toString("hex"));
+  // Anyone can write a README, and signing keys live on this page. The policy check above reports
+  // any script that gets this far.
+  const hostile = [
+    "<img src=x onerror=run()>",
+    "<svg onload=run()><style>*{display:none}</style></svg>",
+    "<form><math><mtext></form><form><mglyph><style></math><img src onerror=run()>",
+    "<iframe srcdoc='<script>run()</script>'></iframe>",
+    "<script>run()</script>",
+    "[link](javascript:run())",
+  ].join("\n\n");
+  await a
+    .locator("[name=readme]")
+    .fill("# Offline Git\n\n" + hostile + "\n\n" + randomBytes(32000).toString("hex"));
   await click(a, "Create repository");
   await a.waitForSelector(".file-list");
+  const page = a.locator(".rad-readme article");
+  await page.getByRole("heading", { name: "Offline Git" }).waitFor();
+  assert.equal(
+    await page
+      .locator("script, style, svg, iframe, form, [onerror], [onload], [href^=java]")
+      .count(),
+    0,
+  );
   const first = await inspect(a);
   assert.equal(first.key, false);
   assert.equal(first.origin.seq, 1);
