@@ -3,6 +3,8 @@ export type Route = {
   tab: "files" | "history" | "issues" | "patches" | "readme" | "discussions";
   path?: string;
   rev?: string;
+  /** Open the file in the editor. */
+  edit?: true;
   id?: string;
   share?: string;
   review?: string;

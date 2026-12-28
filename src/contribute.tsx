@@ -318,19 +318,22 @@ export function EditableFile({
   before,
   community,
   previous,
+  open = false,
   children,
 }: {
   base: Base;
   before: string;
   community?: string;
   previous?: Submission;
+  /** Start in the editor. */
+  open?: boolean;
   /** A rendered view of the file, shown first with a switch to its source. */
   children?: ReactNode;
 }) {
   const [code, setCode] = useState(false);
   const key = "gitcommons.draft:" + JSON.stringify(base) + (previous ? ":" + previous.id : "");
   const [draft, setDraft] = useState(() => saved(key));
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(open);
   const [preview, setPreview] = useState<Proposal>();
   const [storageError, setStorageError] = useState(false);
   const [error, setError] = useState("");

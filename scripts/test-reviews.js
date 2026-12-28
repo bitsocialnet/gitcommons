@@ -27,7 +27,6 @@ async function layout(page, name) {
 }
 async function compose(page, title, content) {
   await page.getByText("Improve the README", { exact: true }).click();
-  await button(page, "Edit file").click();
   const file = page.getByLabel("File contents");
   await file.fill(content ?? (await file.inputValue()) + "\nA review from a second browser.\n");
   await page.getByLabel("Patch title").fill(title);

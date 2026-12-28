@@ -168,7 +168,8 @@ function Files({
   sha,
   mirror,
   community,
-}: FileProps & { mirror: Mirror; community?: string }) {
+  edit,
+}: FileProps & { mirror: Mirror; community?: string; edit?: boolean }) {
   const latest = mirror.head;
   const current = sha === latest.sha;
   const result = useResource(loadFiles, JSON.stringify([repo, sha, path]));
@@ -254,7 +255,8 @@ function Files({
           </div>
           {editable(result.data, path) ? (
             <EditableFile
-              key={sha + "/" + path}
+              key={(edit ? "edit:" : "") + sha + "/" + path}
+              open={edit}
               before={result.data.text}
               community={community}
               base={{ repo, sha, path, oid: result.data.oid }}
@@ -395,6 +397,7 @@ export function MirrorBrowser({
       repo={repo}
       path={route.path || ""}
       sha={sha}
+      edit={route.edit}
       mirror={project.data}
     />
   );

@@ -359,7 +359,6 @@ async function publicProjects() {
   // The author can send a small edit as a URL fragment without a server or an account.
   await click(source, "Patches");
   await click(source, "Improve the README");
-  await click(source, "Edit file");
   const editor = source.getByLabel("File contents");
   const before = await editor.inputValue();
   const after = before + "\nBrowser review fixture.\n";

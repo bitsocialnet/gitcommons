@@ -2,7 +2,7 @@ import { useState } from "react";
 import { GitPullRequest, Languages, PencilLine } from "lucide-react";
 import { keptReviews, Preview } from "./contribute.tsx";
 import { change, createPatch, editable, readEdit, type Edit } from "./patch.ts";
-import { hasTranslations, mirrorHref, translationHref } from "./project.ts";
+import { editHref, hasTranslations, mirrorHref, translationHref } from "./project.ts";
 import { Notice, useResource } from "./resource.tsx";
 import { loadFiles } from "./snapshot.ts";
 import { replacePhrase, translationStrings } from "./translation.ts";
@@ -60,7 +60,7 @@ export function Patches({ repo, head, community }: Target) {
         <p>Edit a file, preview the diff and submit it here. No account required.</p>
         <div className="actions">
           {readme && (
-            <a className="primary" href={mirrorHref(repo, "files", head, readme.name)}>
+            <a className="primary" href={editHref(repo, readme.name)}>
               <PencilLine size={15} /> Improve the README
             </a>
           )}

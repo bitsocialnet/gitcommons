@@ -39,6 +39,9 @@ export function mirrorHref(repo: string, tab = "files", rev?: string, path = "")
     "/",
   );
 }
+/** Opens the latest version of a file in the editor. Projects can link to it from their own pages. */
+export const editHref = (repo: string, path: string) =>
+  "#/" + repo + "/edit/" + path.split("/").map(encodeURIComponent).join("/");
 export const commitHref = (repo: string, sha: string) => "#/" + repo + "/commit/" + sha;
 export const hasTranslations = (repo: string) =>
   !!publicProject(repo) && ["bitsocialnet/seedit", "bitsocialnet/5chan"].includes(repo);
@@ -95,14 +98,16 @@ export function parseRoute(hash: string): Route | null {
     if (parts.length > 1 || (parts.length && !/^[a-f0-9]{40}$/.test(parts[0]))) return null;
     return { repo, tab, id: parts[0] };
   }
-  if (hasProject(repo) && (tab === "files" || tab === "history")) {
-    const [rev, ...segments] = parts;
+  if (hasProject(repo) && (tab === "files" || tab === "history" || tab === "edit")) {
+    const [rev, ...segments] = tab === "edit" ? ["HEAD", ...parts] : parts;
     if (rev !== undefined && rev !== "HEAD" && !/^[0-9a-f]{40}$/.test(rev)) return null;
     try {
       const decoded = segments.map(decodeURIComponent);
       if (decoded.some((s) => !s || s === "." || s === ".." || s.includes("/") || s.includes("\0")))
         return null;
-      return { repo, tab, rev, path: decoded.join("/") };
+      const path = decoded.join("/");
+      if (tab !== "edit") return { repo, tab, rev, path };
+      return path ? { repo, tab: "files", rev, path, edit: true } : null;
     } catch {
       return null;
     }
