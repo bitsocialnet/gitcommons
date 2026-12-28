@@ -14,7 +14,7 @@ import { createInterface } from "node:readline";
 import { repackUpdate } from "../src/git/create.ts";
 import { cloneUrl, hostName, hostRoute, parseHosted, publish, readBranch, readHosted, readRefs } from "../src/git/host.ts";
 import { compatible, descriptor, digest, parseDescriptor, signBranch, verify } from "../src/git/identity.ts";
-import { checkRefs, headerEnd, HEADS, indexPack, MAX_BUNDLE, refList, TAGS, writeHeader } from "../src/git/pack.ts";
+import { bundleHeader, checkRefs, headerEnd, HEADS, indexPack, MAX_BUNDLE, refList, TAGS, writeHeader } from "../src/git/pack.ts";
 import { checkedBundle, describe, openHeader, seedFile } from "../src/git/sync.ts";
 
 const home =
@@ -194,6 +194,9 @@ async function helper(address) {
             (name === HEADS + branch ? "." : ", or delete it first."),
         );
     }
+    // Git cannot store both next and next/1. Only such names can clash with this one.
+    const related = [...names.keys()].filter((other) => other.startsWith(name + "/") || name.startsWith(other + "/"));
+    checkRefs([name, ...related].map((name) => ({ name, id })));
     names.set(name, id);
   }
 
@@ -208,11 +211,11 @@ async function helper(address) {
     return name.slice(HEADS.length);
   }
 
-  // Signs one revision with exactly these names.
-  async function sign(names, branch, base, key) {
-    const list = checkRefs([...names].map(([name, id]) => ({ name, id })));
+  // Signs one revision with exactly this list.
+  async function sign(list, branch, base, key) {
     const ids = list.map(({ id }) => id);
-    const head = names.get(HEADS + branch);
+    const names = new Set(list.map(({ name }) => name));
+    const { id: head } = list.find(({ name }) => name === HEADS + branch);
     const old = base ? (await openHeader(base.bundle)).refs : [];
     const known = new Set(old.map(({ id }) => id));
     const added = pack(ids.filter((id) => !known.has(id)), present([...known]));
@@ -275,7 +278,8 @@ async function helper(address) {
     const branch = base?.origin.branch ?? firstBranch(changes);
     const old = base ? (await openHeader(base.bundle)).refs : [];
     const names = new Map(old.map(({ name, id }) => [name, id]));
-    for (const line of changes)
+    // Deletions come first, because they can make room for another name.
+    for (const line of [...changes].sort((a, b) => Boolean(a.source) - Boolean(b.source)))
       try {
         change(line, names, branch);
       } catch (e) {
@@ -284,13 +288,16 @@ async function helper(address) {
     if (reasons.size === changes.length) return;
     if (reasons.size && atomic) throw new Error("Nothing was published, because another branch or tag was refused.");
     if (!names.has(HEADS + branch)) throw new Error("The default branch was refused.");
+    // The limits are for the whole list, so no single name is at fault.
+    const list = checkRefs([...names].map(([name, id]) => ({ name, id })));
+    bundleHeader(new TextEncoder().encode(writeHeader(names.get(HEADS + branch), list)), branch);
     if (dryRun) return;
     const key = await crypto.subtle.importKey(
       "pkcs8", own.key.export({ type: "pkcs8", format: "der" }), "Ed25519", false, ["sign"],
     );
     // A new or outdated host gets the revision that is already signed.
     const same = names.size === old.length && old.every(({ name, id }) => names.get(name) === id);
-    const next = same ? base : await sign(names, branch, base, key);
+    const next = same ? base : await sign(list, branch, base, key);
     say("Uploading signed revision " + next.origin.seq + "…");
     const { created } = await publish(target, next);
     store(paths.seed, new Uint8Array(await seedFile(next).arrayBuffer()));

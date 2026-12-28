@@ -144,6 +144,27 @@ test("published branches and tags cannot be rewritten, moved or dropped", async 
   assert.deepEqual((await hosted(target)).origin, two.origin);
 });
 
+test("a name that cannot be published does not hold back the others", async (t) => {
+  const { target, work, refused, commit, names } = await project(t);
+  await commit("One\n");
+  await work("branch", "feature");
+  await work("push", "-q", "origin", "main", "feature");
+  const next = await commit("Two\n");
+  const push = ["main", "main:refs/heads/feature/x", "main:refs/tags/a", "main:refs/tags/a/b"];
+  // A dry run reports what the push would.
+  await refused(/feature\/x \(Git cannot store both/, "--dry-run", ...push);
+  assert.equal((await hosted(target)).origin.seq, 1);
+  await refused(/another branch or tag was refused/, "--atomic", ...push);
+  assert.equal((await hosted(target)).origin.seq, 1);
+  await refused(/feature\/x \(Git cannot store both/, ...push);
+  const list = await names();
+  assert.deepEqual(list.match(/refs\/.*/g), ["refs/heads/feature", "refs/heads/main", "refs/tags/a"]);
+  assert.equal((await hosted(target)).origin.head, next);
+  // Deleting a branch makes room for names under it in the same push.
+  await work("push", "-q", "origin", "main:refs/heads/feature/x", ":feature");
+  assert.deepEqual((await names()).match(/refs\/heads.*/g), ["refs/heads/feature/x", "refs/heads/main"]);
+});
+
 test("a deleted name leaves with the objects that only it reached", async (t) => {
   const { dir, person, alice, target, remote, work, commit, names } = await project(t);
   await commit("One\n");
@@ -211,6 +232,19 @@ test("a long list of tags updates in small steps and moves to another host uncha
   await alice.git("clone", "-q", cloneUrl(moved), "moved");
   assert.equal((await alice.git("-C", "moved", "tag")).split("\n").length, 1500);
   await assert.rejects(publish(moved, one), /older signed revision/);
+
+  // Going over the limit is refused as a whole, and a dry run says so too.
+  writeFileSync(
+    join(dir, "tags"),
+    Array.from({ length: 500 }, (_, i) => "create refs/tags/more-" + i + " " + head + "\n").join(""),
+  );
+  await alice.git("-C", "work", "-c", "alias.tags=!git update-ref --stdin <" + join(dir, "tags"), "tags");
+  for (const dry of [["--dry-run"], []]) {
+    const { code, err } = await alice.tryGit("-C", "work", "push", ...dry, "--tags", "origin");
+    assert.notEqual(code, 0);
+    assert.match(err, /up to 2,000 branches and tags/);
+  }
+  assert.deepEqual((await hosted(target)).origin, two.origin);
 });
 
 test("the helper refuses a host that hides or invents a branch or tag", async (t) => {
