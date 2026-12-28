@@ -103,7 +103,7 @@ You know which key published the branch and that later updates come from the sam
 It is as safe as the site that serves the app. The key is stored as non-exportable, and a content security policy stops injected scripts. Whoever controls the address could still serve code that uses the key or creates a backup of it. If that is not acceptable, download the app and serve it from an address you control.
 
 **Do you expose my IP address?**
-Peer connections do, as in any WebRTC app. Peers and the trackers that introduce them can see it. Reading a public project uses only the site. Reading a Radicle repository contacts its seed.
+Peer connections do, as in any WebRTC app. Peers can see it, and so can the trackers and STUN servers that introduce them. Reading a public project uses only the site. Reading a Radicle repository contacts a seed. The full list is in [what the app contacts](discovery-and-providers.md#what-the-app-contacts).
 
 **What about malware or illegal content?**
 There is no global upload. The site lists a short set of projects it chooses, a browser holds only what its user copied, and an invite is needed to find anything else. Each host decides what it accepts and can remove it. No one can delete copies that other people already hold.
@@ -118,7 +118,7 @@ No. Anyone with the invite can read and share it, and a repository on a host is 
 Git object IDs do, because most repositories still use them. The publisher also signs a SHA-256 of the whole bundle, so a transfer cannot be swapped even if two objects share a SHA-1.
 
 **Why should I trust star counts here?**
-There are none. Stars are private to your browser today. Keys are free, so a raw count is easy to fake on any open network. Shared stars will start with the people you follow. See [discovery and providers](discovery-and-providers.md#stars-and-follows).
+There are none. Stars are saved only in your browser today. Keys are free, so a raw count is easy to fake on any open network. Shared stars will start with the people you follow. See [discovery and providers](discovery-and-providers.md#stars-and-follows).
 
 **What stops spam patches?**
 Patches wait in the project's inbox and change nothing until the maintainer accepts one. Not much else yet. The app limits their size, but an inbox holds 256 submissions and has no moderation, so someone determined could fill it. The fix is a challenge each project picks, as Bitsocial communities already do, plus a way to clear submissions.

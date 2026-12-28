@@ -26,6 +26,23 @@ GitCommons has no company behind it, so no service gets a permanent place in it.
 
 Bitsocial Forge may run some of these. It gets a line in the list like anyone else.
 
+### What the app contacts
+
+**Today.** Every connection the app makes, checked against the code on 2026-12-28. Each service also sees the visitor's network address.
+
+| When | Service | What it learns | Can you change it? |
+| --- | --- | --- | --- |
+| Always | The site that serves the app | The public projects and files you open | Download the app and serve it yourself |
+| Explore, a Radicle repository, Starred | `seed.radicle.at`, then `oak.radicle.garden` | The Radicle repositories you open, search for or star | Settings, with the public seeds on or off |
+| Sharing, following or sending a patch | Public WebTorrent trackers | That two browsers want to meet, not what they exchange | Settings |
+| The same | Google and Cloudflare STUN servers | Nothing more than the address | Not yet. **Pair directly** uses none |
+| Discussions, a profile, being logged in | Bitsocial peers and their public routers, plus public Ethereum gateways that look up `.bso` and `.eth` names | The communities and profiles you read | Not yet |
+| Logging in or signing up | The account service, and Cloudflare's bot check | Your email, a login secret made from your password, and an encrypted copy of your key | Settings |
+| Peer-to-peer statistics | Public IP location services | The addresses of the peers on the map | Leave the panel closed |
+| Report a bug | The spam check, Cloudflare's bot check, and an image host if you attach one | The report, which is public | Report somewhere else |
+
+Images in a README come from the repository itself. An image on another site becomes a link or its description, so opening a page tells no one else about it.
+
 ## Stars and follows
 
 ### Why they matter
@@ -36,7 +53,7 @@ GitHub works as a social network because of a chain: you follow people whose jud
 
 - **Star** any public project or Radicle repository. Stars are saved in this browser only, up to 200.
 - **Starred** shows recent commits, issues and patches from those repositories, with what is new since the last visit. The browser reads them directly. There is no server and no account.
-- Nobody else can see a star, and nothing is counted.
+- Stars are not published or counted. A Radicle seed can tell which of its repositories a browser asks for.
 
 This is useful alone, before any network exists, which is why it came first.
 

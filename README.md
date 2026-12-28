@@ -102,9 +102,9 @@ Open the URL Vite prints. Choose **Open repository → bitsocialnet/5chan → Di
 
 ### Explore and star projects
 
-**Explore** lists the public projects and the repositories on a public [Radicle](https://radicle.dev) seed, with search. Paste a Radicle ID (`rad:z…`) or a radicle.network link into **Open repository** to go straight to one. GitCommons reads files, history, issues, patches, reviews and diffs from the seed's HTTP API. `seed.radicle.at` answers first and `oak.radicle.garden` is the fallback when it fails or takes longer than three seconds. Repository links keep the seed they were opened from.
+**Explore** lists the public projects and the repositories on a public [Radicle](https://radicle.dev) seed, with search. Paste a Radicle ID (`rad:z…`) or a radicle.network link into **Open repository** to go straight to one. GitCommons reads files, history, issues, patches, reviews and diffs from the seed's HTTP API. `seed.radicle.at` answers first and `oak.radicle.garden` is the fallback when it fails or takes longer than five seconds. Repository links keep the seed they were opened from.
 
-**Star** a project to follow it. **Starred** shows recent commits, issues and patches from those projects and marks what is new since your last visit. Stars stay in this browser. Nobody else can see them, there is no count, and the browser reads the activity directly from the site and the seeds. [Discovery and providers](docs/discovery-and-providers.md) explains how stars and follows could become public without one service in charge.
+**Star** a project to follow it. **Starred** shows recent commits, issues and patches from those projects and marks what is new since your last visit. Stars are saved in this browser and are not published or counted. The browser reads the activity directly from the site and the seeds, so a seed can tell which of its repositories you follow. [Discovery and providers](docs/discovery-and-providers.md) explains how stars and follows could become public without one service in charge.
 
 **Copy into GitCommons** fetches the canonical default branch with its full history over Git smart HTTP (protocol v0) and imports it through the same verifier as a bundle. The copy is signed by a new key in your browser and can be shared with peers like any other repository. The 128 MiB bundle limit applies.
 
@@ -121,9 +121,9 @@ Accounts use `wss://rpc.bitsocialforge.com` by default. Set `VITE_FORGE_RPC_URL`
 
 ### Choose the services you use
 
-**Settings** lists every outside service this browser contacts and what each one can see. You can replace the Radicle seed, the peer trackers and the account service. Two people find each other only when they share a tracker, so agree on one before changing it. **Use defaults** restores the public ones.
+**Settings** lists the services you can replace and what each one can see: the Radicle seed, the peer trackers and the account service. If your seed has no answer, the public seeds are asked next unless you turn that off. Two people find each other only when they share a tracker, so agree on one before changing it. **Use defaults** restores the public ones.
 
-The app needs no other service. Files, history, patches, keys and stars stay in the browser.
+Reading a public project needs only the site. [What the app contacts](docs/discovery-and-providers.md#what-the-app-contacts) lists every other connection, including the ones that cannot be changed yet.
 
 ### Contribute in the browser
 
