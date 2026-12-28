@@ -5211,6 +5211,7 @@ __metadata:
     diff: "npm:^8.0.3"
     dompurify: "npm:3.4.17"
     hash-wasm: "npm:4.13.0"
+    highlight.js: "npm:11.13.0"
     idb: "npm:8.0.3"
     isomorphic-fetch: "npm:3.0.0"
     lucide-react: "npm:0.563.0"
@@ -5423,6 +5424,13 @@ __metadata:
     progress-events: "npm:^1.1.0"
     uint8arrays: "npm:^6.1.1"
   checksum: 10c0/a84dcadbd9049183d29f25f274d3ffaa6440e46a007bcd38bd5b28ae5b568df4aaeb35f3150195947c96b9cf9358757de6220f1951a10a4fe73a664a6b977ec1
+  languageName: node
+  linkType: hard
+
+"highlight.js@npm:11.13.0":
+  version: 11.13.0
+  resolution: "highlight.js@npm:11.13.0"
+  checksum: 10c0/ea37bb45b0c1c1b5e70b812e4d25a3b91bb8c629f6ceb30e1b7d0cd3bcafb8b1f2b851710e0c62abafaaeb6d1f639a8bed28fdfed8c473a77d18c3274a3188db
   languageName: node
   linkType: hard
 

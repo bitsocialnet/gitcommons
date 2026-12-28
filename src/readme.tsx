@@ -6,7 +6,13 @@ import { loadReadme, mirrorHref, resolveReadmeRef } from "./project.ts";
 import { Notice, useResource } from "./resource.tsx";
 import { blobUrl, localBlob, loadMirrorReadme } from "./snapshot.ts";
 
-function readmeContent(html: string, repo: string, branch?: string | null, mirror?: Mirror) {
+function readmeContent(
+  html: string,
+  repo: string,
+  branch?: string | null,
+  mirror?: Mirror,
+  file?: string,
+) {
   const fragment = DOMPurify.sanitize(html, {
     RETURN_DOM_FRAGMENT: true,
     ALLOWED_TAGS: [
@@ -51,7 +57,8 @@ function readmeContent(html: string, repo: string, branch?: string | null, mirro
     ALLOWED_ATTR: ["href", "src", "alt", "height", "width", "align", "data-path", "open"],
     ALLOW_DATA_ATTR: false,
   });
-  const path = fragment.querySelector("[data-path]")?.getAttribute("data-path") || "README.md";
+  const path =
+    file ?? (fragment.querySelector("[data-path]")?.getAttribute("data-path") || "README.md");
   const revision = encodeURIComponent(branch || "HEAD");
   const blob = "https://github.com/" + repo + "/blob/" + revision + "/";
   const raw = "https://raw.githubusercontent.com/" + repo + "/" + revision + "/";
@@ -127,29 +134,25 @@ export function followHeadingLink(event: React.MouseEvent<HTMLElement>) {
     ?.scrollIntoView();
 }
 
-export default function Readme({
+/** Sanitized Markdown from the repository. Links and images resolve from `path` at the mirror's head. */
+export function Markdown({
   repo,
-  branch,
   mirror,
-}: {
-  repo: string;
-  branch?: string;
-  mirror?: Mirror;
-}) {
-  const result = useResource(
-    mirror ? loadMirrorReadme : loadReadme,
-    mirror ? JSON.stringify([repo, mirror.head.sha]) : repo,
-  );
+  branch,
+  path,
+  markdown,
+  html: rendered,
+}: ReadmeData & { repo: string; mirror?: Mirror; branch?: string | null; path?: string }) {
   const html = useMemo(
     () =>
-      result.data &&
       readmeContent(
-        result.data.html ?? marked.parse(result.data.markdown || "", { async: false }),
+        rendered ?? marked.parse(markdown || "", { async: false }),
         repo,
-        result.data.cachedAt ? null : branch,
+        branch,
         mirror,
+        path,
       ),
-    [result.data, repo, branch, mirror],
+    [rendered, markdown, repo, branch, mirror, path],
   );
   const article = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -183,19 +186,42 @@ export default function Readme({
       for (const url of urls) URL.revokeObjectURL(url);
     };
   }, [repo, html, mirror]);
+  return (
+    <article
+      ref={article}
+      className="readme"
+      onClick={(event) => {
+        if (mirror) followHeadingLink(event);
+      }}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
+}
+
+export default function Readme({
+  repo,
+  branch,
+  mirror,
+}: {
+  repo: string;
+  branch?: string;
+  mirror?: Mirror;
+}) {
+  const result = useResource(
+    mirror ? loadMirrorReadme : loadReadme,
+    mirror ? JSON.stringify([repo, mirror.head.sha]) : repo,
+  );
   if (result.loading || result.error) return <Notice resource={result} loading="Loading README…" />;
-  return html ? (
+  return result.data ? (
     <>
-      {result.data?.cachedAt && (
+      {result.data.cachedAt && (
         <p className="offline">Saved README · {result.data.cachedAt.slice(0, 10)}</p>
       )}
-      <article
-        ref={article}
-        className="readme"
-        onClick={(event) => {
-          if (mirror) followHeadingLink(event);
-        }}
-        dangerouslySetInnerHTML={{ __html: html }}
+      <Markdown
+        {...result.data}
+        repo={repo}
+        mirror={mirror}
+        branch={result.data.cachedAt ? null : branch}
       />
     </>
   ) : (

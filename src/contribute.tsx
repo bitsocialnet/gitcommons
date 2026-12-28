@@ -1,4 +1,4 @@
-import { useRef, lazy, Suspense, useState, useEffect } from "react";
+import { useRef, lazy, Suspense, useState, useEffect, type ReactNode } from "react";
 import { Download, PencilLine, Link2 } from "lucide-react";
 import {
   hasProject,
@@ -20,6 +20,7 @@ import {
 import { getReplica, snapshotKey } from "./git/library.ts";
 import { loadFiles } from "./snapshot.ts";
 import { Notice, useResource } from "./resource.tsx";
+import { Code } from "./code.tsx";
 import { PatchDiff } from "./inbox/diff.tsx";
 import { forProject } from "./inbox/target.ts";
 import { SubmitPatch } from "./inbox/submit.tsx";
@@ -317,12 +318,16 @@ export function EditableFile({
   before,
   community,
   previous,
+  children,
 }: {
   base: Base;
   before: string;
   community?: string;
   previous?: Submission;
+  /** A rendered view of the file, shown first with a switch to its source. */
+  children?: ReactNode;
 }) {
+  const [code, setCode] = useState(false);
   const key = "gitcommons.draft:" + JSON.stringify(base) + (previous ? ":" + previous.id : "");
   const [draft, setDraft] = useState(() => saved(key));
   const [editing, setEditing] = useState(false);
@@ -379,16 +384,25 @@ export function EditableFile({
     return (
       <>
         <div className="edit-start">
+          {!previous && children && (
+            <div className="view-switch" role="group" aria-label="View">
+              {(["Preview", "Code"] as const).map((name) => (
+                <button
+                  key={name}
+                  aria-pressed={(name === "Code") === code}
+                  onClick={() => setCode(name === "Code")}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
           <button className="primary" onClick={() => setEditing(true)}>
             <PencilLine size={15} />
             {draft ? "Resume edit" : previous ? "Revise patch" : "Edit file"}
           </button>
         </div>
-        {!previous && (
-          <pre className="blob-source" tabIndex={0} aria-label="File content">
-            <code>{before}</code>
-          </pre>
-        )}
+        {!previous && (children && !code ? children : <Code text={before} path={base.path} />)}
       </>
     );
   if (preview)

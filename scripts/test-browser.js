@@ -136,7 +136,7 @@ async function edit(page, text, fork) {
   await page.locator("[name=author]").fill(fork ? "Carol" : "Alice");
   if (fork) await page.getByLabel("Fork name").fill("carol/grove");
   await click(page, fork ? "Save fork" : "Save local commit");
-  await page.waitForSelector(".blob-source");
+  await page.getByRole("button", { name: "Edit file" }).waitFor();
 }
 async function inspect(page, repo = "local/grove") {
   return page.evaluate(async (repo) => {
@@ -294,6 +294,8 @@ async function publicProjects() {
   await source.waitForSelector(".file-list");
   assert.deepEqual(transfers, []);
   await click(source, "README.md");
+  await source.waitForSelector(".edit-start");
+  await click(source, "Code");
   await source.waitForSelector(".blob-source");
   assert.ok(transfers.length && transfers.every((status) => status === 206));
   await source.getByRole("button", { name: /^Save offline/ }).click();
@@ -340,7 +342,7 @@ async function publicProjects() {
   await reader.waitForSelector(".file-list");
   assert.deepEqual(await hash(reader), digest);
   await click(reader, "README.md");
-  await reader.waitForSelector(".blob-source");
+  await reader.waitForSelector(".edit-start");
   await click(reader, "History");
   await reader.waitForSelector(".history-list li");
   await reader.locator(".history-list li strong").first().click();
@@ -377,7 +379,7 @@ async function publicProjects() {
   await reader.getByLabel("Author name").fill("Reviewer");
   await reader.getByLabel("Fork name").fill("reader/accepted");
   await click(reader, "Save fork");
-  await reader.waitForSelector(".blob-source");
+  await click(reader, "Code");
   assert.equal(await reader.locator(".blob-source").textContent(), after);
   const fork = join(dir, "accepted");
   const forkDownload = reader.waitForEvent("download");
@@ -389,6 +391,7 @@ async function publicProjects() {
   assert.equal(await readFile(join(fork, "README.md"), "utf8"), after);
   await reader.goto(project);
   await click(reader, "README.md");
+  await click(reader, "Code");
   assert.equal(await reader.locator(".blob-source").textContent(), before);
   assert.deepEqual(await hash(reader), digest);
   assert.deepEqual(forbidden, []);

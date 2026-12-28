@@ -54,6 +54,7 @@ import { remember, snapshotKey } from "./git/library.ts";
 import { PublicBar } from "./git/public-bar.tsx";
 import { loadMirrorProject } from "./snapshot.ts";
 import { MirrorBrowser, DownloadGit } from "./mirror.tsx";
+import { typing } from "./find-file.tsx";
 import Readme from "./readme.tsx";
 import Discussions from "./discussions.tsx";
 import Collaboration from "./collaboration.tsx";
@@ -531,13 +532,16 @@ function ProjectLayout({
               <MessagesSquare size={18} />
               Discussions
             </a>
-            <a
-              href={projectHref(repo, "readme")}
-              aria-current={tab === "readme" ? "page" : undefined}
-            >
-              <BookOpen size={17} />
-              README
-            </a>
+            {/* A project with files shows its README below them. */}
+            {!hasProject(repo) && (
+              <a
+                href={projectHref(repo, "readme")}
+                aria-current={tab === "readme" ? "page" : undefined}
+              >
+                <BookOpen size={17} />
+                README
+              </a>
+            )}
           </nav>
           <ReaderBoundary key={repo + "/" + tab + "/" + (route.cid || "")}>
             {children}
@@ -722,6 +726,28 @@ function App() {
   // A #/rad/… hash that is not a Radicle page can still be a project such as rad/tools.
   const route = profile || rad ? null : parseRoute(hash);
   const dialog = useRef<HTMLDialogElement>(null);
+  function openRepository() {
+    dialog.current?.showModal();
+    // showModal focuses the first control, which is Close.
+    dialog.current?.querySelector("input")?.focus();
+  }
+  useEffect(() => {
+    function press(event: KeyboardEvent) {
+      if (
+        event.key !== "/" ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        typing(event.target)
+      )
+        return;
+      if (document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      openRepository();
+    }
+    window.addEventListener("keydown", press);
+    return () => window.removeEventListener("keydown", press);
+  }, []);
   useEffect(() => {
     const navigate = () => {
       setHash(location.hash);
@@ -757,7 +783,8 @@ function App() {
             <button
               className="open"
               aria-label="Open repository"
-              onClick={() => dialog.current?.showModal()}
+              title="Open repository (/)"
+              onClick={openRepository}
             >
               <Search size={16} /> <span>Open repository</span>
             </button>
@@ -784,7 +811,7 @@ function App() {
           </React.Suspense>
         </ReaderBoundary>
       ) : home ? (
-        <Home open={() => dialog.current?.showModal()} />
+        <Home open={openRepository} />
       ) : hash === "#/inbox" ? (
         <Activity />
       ) : profile ? (

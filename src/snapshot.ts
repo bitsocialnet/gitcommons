@@ -4,6 +4,7 @@ import { defaultRepo, replicas, savedSnapshots, publicProject } from "./project.
 import { publicBlob, publicJson, readProject } from "./git/public.ts";
 import { parseTree } from "./git/graph.ts";
 import { readObject } from "./git/pack.ts";
+import { pathsAt } from "./paths.ts";
 export const mirrorBase = (repo: string) =>
   repo === defaultRepo ? "./mirror/" : "./mirrors/" + repo + "/";
 const pageSize = 30;
@@ -144,6 +145,17 @@ export async function loadHistory(key: string, signal: AbortSignal) {
   return selectHistory(await json(repo, "history/" + head, signal), sha, path, page);
 }
 
+// Prefer README.md, then the first Markdown README in Git's tree order, whatever its case.
+export const findReadme = (entries: FileEntry[]) =>
+  entries.find((entry) => entry.type === "blob" && entry.name === "README.md") ??
+  entries.find((entry) => entry.type === "blob" && /^readme\.(?:md|markdown)$/i.test(entry.name));
+
+export async function loadPaths(key: string, signal: AbortSignal) {
+  const [repo, sha] = JSON.parse(key);
+  const { head } = await loadMirrorProject(repo, signal);
+  return pathsAt(await json(repo, "history/" + head.sha, signal), sha);
+}
+
 export async function loadMirrorReadme(
   key: string,
   signal: AbortSignal,
@@ -151,11 +163,7 @@ export async function loadMirrorReadme(
   const [repo, sha] = JSON.parse(key);
   const root = await loadFiles(JSON.stringify([repo, sha, ""]), signal);
   if (root.type !== "tree") return null;
-  // Prefer README.md, then the first Markdown README in Git's tree order, whatever its case.
-  const blobs = root.entries.filter((entry) => entry.type === "blob");
-  const readme =
-    blobs.find((entry) => entry.name === "README.md") ??
-    blobs.find((entry) => /^readme\.(?:md|markdown)$/i.test(entry.name));
+  const readme = findReadme(root.entries);
   if (!readme) return null;
   const markdown = await (await blob(repo, readme.oid, signal)).text();
   return { markdown };

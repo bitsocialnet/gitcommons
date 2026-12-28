@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { Notice, useResource } from "../resource.tsx";
 import { Diff } from "../collaboration.tsx";
+import { Code } from "../code.tsx";
 import { isRepo, mirrors, replicas } from "../project.ts";
 import { importBundle } from "../git/import.ts";
 import { followHeadingLink } from "../readme.tsx";
@@ -306,9 +307,7 @@ function RadFiles({ route, repo }: { route: RepoRoute; repo: RadRepo }) {
           {/\.(md|markdown)$/i.test(path) ? (
             <Markdown text={result.data.blob.content} seed={seed} rid={rid} sha={head} path={path} />
           ) : (
-            <pre className="blob-source" tabIndex={0} aria-label="File content">
-              <code>{result.data.blob.content}</code>
-            </pre>
+            <Code text={result.data.blob.content} path={path} />
           )}
         </>
       )}

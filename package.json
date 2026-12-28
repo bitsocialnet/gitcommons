@@ -31,6 +31,7 @@
     "diff": "^8.0.3",
     "dompurify": "3.4.17",
     "hash-wasm": "4.13.0",
+    "highlight.js": "11.13.0",
     "idb": "8.0.3",
     "lucide-react": "0.563.0",
     "marked": "16.4.2",

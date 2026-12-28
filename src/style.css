@@ -630,8 +630,10 @@ dialog h3 {
   padding: 14px 24px;
 }
 .code-heading {
-  justify-content: space-between;
   flex-wrap: wrap;
+}
+.code-heading > :first-child {
+  margin-right: auto;
 }
 .code-heading h2 {
   font-size: 1.15rem;
@@ -715,13 +717,61 @@ dialog h3 {
   border-top: 0;
   background: var(--paper);
 }
+.blob {
+  display: flex;
+}
+.blob-lines,
 .blob-source {
   margin: 0;
   padding: 16px 24px 24px;
-  max-width: 100%;
   font-size: 0.85rem;
   line-height: 1.65;
   tab-size: 4;
+}
+.blob-lines {
+  flex-shrink: 0;
+  overflow: hidden;
+  padding-inline: 24px 0;
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+}
+.blob-source {
+  flex: 1;
+  min-width: 0;
+  padding-left: 18px;
+}
+.view-switch {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.view-switch button {
+  padding: 8px 13px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 550;
+}
+.view-switch button[aria-pressed="true"] {
+  background: var(--wash);
+  color: var(--green);
+}
+.find-dialog input {
+  width: 100%;
+  margin-top: 16px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font: inherit;
+}
+.find-results {
+  max-height: min(60vh, 460px);
+  margin-top: 12px;
+  overflow-y: auto;
+}
+.find-results a span {
+  overflow-wrap: anywhere;
 }
 .history-list li {
   display: flex;
@@ -1152,7 +1202,14 @@ textarea {
   margin-bottom: 4px;
 }
 .edit-start {
-  padding: 12px 22px 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 12px 24px 0;
+}
+.edit-start .view-switch {
+  margin-right: auto;
 }
 .editor,
 .proposal {
@@ -2990,4 +3047,63 @@ aside .seed-picker {
 }
 .back-phrase {
   margin-left: 24px;
+}
+
+/* Syntax colors. Highlight.js supplies the class names. */
+:root {
+  --code-keyword: #8a3b12;
+  --code-string: #176942;
+  --code-number: #1c5f8a;
+  --code-title: #5b3f9e;
+}
+:root[data-theme="dark"] {
+  --code-keyword: #f0a874;
+  --code-string: #9fdcb4;
+  --code-number: #8cc8ee;
+  --code-title: #c9b6f5;
+}
+.hljs-comment,
+.hljs-quote,
+.hljs-meta {
+  color: var(--muted);
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-name,
+.hljs-literal,
+.hljs-tag .hljs-name {
+  color: var(--code-keyword);
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-meta .hljs-string {
+  color: var(--code-string);
+}
+.hljs-number,
+.hljs-attr,
+.hljs-attribute,
+.hljs-variable,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-link {
+  color: var(--code-number);
+}
+.hljs-title,
+.hljs-section,
+.hljs-type,
+.hljs-built_in,
+.hljs-selector-class,
+.hljs-selector-id {
+  color: var(--code-title);
+}
+.hljs-deletion {
+  color: var(--code-keyword);
+}
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-strong,
+.hljs-section {
+  font-weight: 650;
 }
