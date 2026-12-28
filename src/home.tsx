@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import {
   ArrowDown,
   ArrowRight,
-  ArrowUpRight,
   Download,
   GitBranch,
   MessagesSquare,
@@ -172,22 +171,25 @@ function Repository({ repo }: { repo: string }) {
             (data.replica.count === 1 ? " commit" : " commits") +
             " · saved on device"
           : data?.snapshot
-            ? data.head.subject
+            ? descriptions[repo] || data.description || data.head.subject
             : descriptions[repo] || data?.description || data?.head.subject}
-      </p>
-      <div className="repo-links">
-        {data?.snapshot && (
+        {data && (
           <small>
-            {savedSnapshots.has(repo)
-              ? "Saved offline"
-              : data.snapshot.count.toLocaleString() + " commits"}
+            {data.snapshot && (
+              <>
+                {savedSnapshots.has(repo)
+                  ? "Saved offline"
+                  : data.snapshot.count.toLocaleString() + " commits"}{" "}
+                ·{" "}
+              </>
+            )}
+            <a href={commitHref(repo, data.head.sha)} title={data.head.subject}>
+              <code>{data.head.sha.slice(0, 8)}</code>
+            </a>
           </small>
         )}
-        {data && (
-          <a href={commitHref(repo, data.head.sha)} title={data.head.subject}>
-            <code>{data.head.sha.slice(0, 8)}</code>
-          </a>
-        )}
+      </p>
+      <div className="repo-links">
         {data?.replica && <a href={"#/seed/" + repo}>Share</a>}
         {(data?.snapshot || data?.replica?.signature) && (
           <a href={mirrorHref(repo, "patches")}>
@@ -198,9 +200,6 @@ function Repository({ repo }: { repo: string }) {
         {data?.config || examples[repo] ? (
           <a href={"#/" + repo + "/discussions"}>Discussions</a>
         ) : null}
-        <a href={mirrorHref(repo)} aria-label={"Open " + repo}>
-          <ArrowUpRight size={20} />
-        </a>
       </div>
     </li>
   );
