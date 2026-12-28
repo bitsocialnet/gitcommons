@@ -72,11 +72,79 @@ Plain Git cannot check the signature, so the host must not be presented as proof
 
 Readable addresses can come later from a name the client resolves itself, such as a `.bso` name with a publisher key record. A host must not assign them.
 
-## 3. Serving browsers
+## 3. Branches and tags
+
+A repository has one default branch, and can also publish other branches and tags. `git push origin main v1.0` and `git push --tags` publish everything they name as one signed revision.
+
+### Signed format
+
+A repository with one branch and no tags keeps the format it has today, `gitcommons/branch/2`, so older apps can still open it. The first extra branch or tag switches it to `gitcommons/repository/1`. It never switches back.
+
+```text
+["gitcommons/repository/1", repo, default branch, publisher key, room secret, revision,
+ default branch commit, refs, refsSince, recordsSince, bundle SHA-256, bundle size, signature]
+```
+
+| Field | Meaning |
+| --- | --- |
+| `refs` | SHA-256 of the list of every branch and tag |
+| `refsSince` | The first revision after which no branch or tag was deleted |
+| `recordsSince` | The first revision after which the bundle only grew at its end |
+
+A key restored from a backup adds its certificate, as before, and uses the name `gitcommons/recovered-repository/1`.
+
+**The list is signed by its digest.** The signed line stays under 400 characters plus names, so invites and backups do not grow with the number of tags. The list needs no file of its own, because every Git bundle already starts with one. Its text is exactly what `git show-ref --dereference` prints, in Git's own order:
+
+```text
+<commit> refs/heads/main
+<tag object> refs/tags/v1.0
+<commit> refs/tags/v1.0^{}
+```
+
+A reader with the bundle rebuilds the list from the objects. The helper reads the list alone from `/refs/<sha256>` and compares its digest, so a host cannot hide, add or change a name.
+
+**The default branch is part of the repository's identity.** It is the same field as the one branch in the older format. Patch inboxes, recovery certificates and invites depend on it, so it cannot change after the first push.
+
+### Rules for updates
+
+The helper, the host and every saved copy apply the same rules. `--force` does not change them.
+
+| Change | Result |
+| --- | --- |
+| A new branch or tag | Accepted |
+| A branch moves forward | Accepted |
+| A branch loses published commits | Refused |
+| A tag points to something else | Refused |
+| Another branch or a tag is deleted | Accepted as a new revision, with `refsSince` set to it |
+| The default branch is deleted | Refused |
+| A name disappears without a new `refsSince` | Refused |
+| The older format after the newer one | Refused |
+
+A deleted name can be used again. Otherwise a mistaken tag or a rebased topic branch would block its name forever. Someone whose copy is older than the deletion cannot tell a reused name from a moved one, so `refsSince` tells them that names may have changed since their copy. The default branch is checked in every case. Git keeps a tag that a clone already has.
+
+Deleting a name also removes the objects that only it reached. When there are any, the helper rebuilds the bundle and sets `recordsSince`, and followers download it in full once. Deleting a merged branch keeps the bundle's records.
+
+### Limits
+
+- 2,000 branches and tags, with a list of up to 256 KiB. The limits for bundles and objects cover all of them together.
+- Tags must lead to a commit, directly or through up to 8 tag objects. Git also allows tags on files and directories, which are refused.
+- Notes, pull request refs and other namespaces are refused.
+- Tag objects are stored byte for byte, so `git tag -v` still works on a clone. GitCommons does not check or show those signatures.
+
+### Older apps
+
+An older app or helper stops at the format name with "Expected a signed GitCommons branch." and keeps the copy it has. Someone following a repository from an open tab of an older app gets no updates until they reload. From this version on, an unknown format says that GitCommons needs an update.
+
+### Links
+
+`#/alice/grove/files/tag:v1.0/README.md` and `#/alice/grove/history/branch:next` follow a name. Slashes inside a name are written as `%2F`. Git does not allow `:` in names, so these cannot be confused with a commit. Links to a commit work for every published branch and tag. Patches still go to the default branch, so files opened from another branch or a tag are read-only.
+
+## 4. Serving browsers
 
 | Request | Response |
 | --- | --- |
 | `GET /<key>/<owner>/<repo>/branch` | The signed revision, never cached |
+| `GET /<key>/<owner>/<repo>/refs/<sha256>` | The signed list of branches and tags, immutable |
 | `GET /<key>/<owner>/<repo>/bundles/<sha256>` | The signed bundle, immutable, with byte ranges |
 | `PUT /<key>/<owner>/<repo>` | Upload a signed revision |
 | `GET /<key>/<owner>/<repo>.git/…` | Git's own read-only smart HTTP |
@@ -87,7 +155,7 @@ Readable addresses can come later from a name the client resolves itself, such a
 
 The signed revision contains the room secret used in peer invites. **Publishing to a host makes the repository and its invite public.**
 
-## 4. Choosing a host
+## 5. Choosing a host
 
 **Settings → Repository host** sits next to the other replaceable services and is stored with them in the browser. It offers three choices.
 
@@ -99,11 +167,11 @@ The chosen host is where **Publish to host** sends a repository and where an exi
 
 The default host has no special position.
 
-- The app and helper have no host names in their logic. They depend only on the four routes above.
+- The app and helper have no host names in their logic. They depend only on the routes above.
 - Every host runs the same `corepack yarn host`. A paid or managed host may add billing in front of it, but cannot add a route that the app needs.
 - The signature covers the publisher, not the host. The same revision is valid on several hosts, and moving means pushing to a different URL.
 
-## 5. Limits, abuse and deletion
+## 6. Limits, abuse and deletion
 
 | Limit | Value | Where it applies |
 | --- | --- | --- |
