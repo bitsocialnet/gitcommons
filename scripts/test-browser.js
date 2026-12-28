@@ -290,7 +290,8 @@ async function publicProjects() {
   source.on("response", (response) => {
     if (response.url().endsWith("branch.bundle")) transfers.push(response.status());
   });
-  await source.getByRole("link", { name: "Explore GitCommons" }).click();
+  await source.getByRole("link", { name: "Explore projects" }).click();
+  await source.locator(".rad-repos a").filter({ hasText: repo }).click();
   await source.waitForSelector(".file-list");
   await source.locator(".rad-readme article").waitFor();
   // The README arrives as a small range, never as the whole bundle.

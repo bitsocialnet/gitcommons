@@ -1899,7 +1899,7 @@ textarea {
   text-decoration: underline;
 }
 .l-section {
-  padding: clamp(72px, 7vw, 96px) 0;
+  padding: clamp(52px, 6vw, 80px) 0;
   border-top: 1px solid var(--line);
   scroll-margin: 0;
 }
@@ -2102,25 +2102,6 @@ textarea {
   font-size: 1.7rem;
   font-weight: 500;
   line-height: 1;
-}
-.joined {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
-  max-width: 780px;
-  margin: 44px auto 0;
-}
-.joined p {
-  font-size: 1.12rem;
-  line-height: 1.5;
-}
-.joined .dark-mark,
-[data-theme="dark"] .joined .light-mark {
-  display: none;
-}
-[data-theme="dark"] .joined .dark-mark {
-  display: block;
 }
 
 /* How it works */
@@ -2430,7 +2411,7 @@ textarea {
 }
 @media (max-width: 760px) {
   .l-section {
-    padding: 64px 0;
+    padding: 50px 0;
   }
   .unbundle {
     grid-template-columns: minmax(0, 1fr);
@@ -2449,10 +2430,6 @@ textarea {
   }
   .halves-plus {
     justify-self: center;
-  }
-  .joined {
-    align-items: flex-start;
-    margin-top: 32px;
   }
   .l-copy.centered {
     text-align: left;

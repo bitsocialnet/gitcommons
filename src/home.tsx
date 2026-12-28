@@ -13,7 +13,6 @@ import {
   projects,
   hasProject,
   mirrorHref,
-  publicProject,
   savedSnapshots,
 } from "./project.ts";
 import { loadMirrorProject } from "./snapshot.ts";
@@ -237,7 +236,6 @@ export function Home({ open }: { open: () => void }) {
     document.title = "GitCommons · The GitHub alternative nobody owns";
   }, []);
   const saved = projects();
-  const source = publicProject("bitsocialnet/gitcommons");
   const directory = (
     <section className="wrap directory" id="repositories" aria-labelledby="repositories-title">
       <div className="directory-head">
@@ -246,7 +244,7 @@ export function Home({ open }: { open: () => void }) {
           Restore signing key
         </a>
         <a className="subtle" href="#/import">
-          Import Git bundle
+          Import a repository
         </a>
         <button className="icon" onClick={open}>
           <Search size={16} /> Find another
@@ -297,32 +295,19 @@ export function Home({ open }: { open: () => void }) {
               The GitHub alternative <span>nobody owns.</span>
             </h1>
             <p>
-              Explore real Git history, suggest a change and keep a project online for others. All
-              from your browser, without signing up.
+              Open a project, fix something and send a signed patch, all in your browser. No
+              account, nothing to install.
             </p>
             <div className="actions">
-              {source && (
-                <a className="primary" href={mirrorHref(source.repo)}>
-                  Explore GitCommons <ArrowRight size={18} />
-                </a>
-              )}
-              <a className={source ? "subtle" : "primary"} href="#/new">
+              <a className="primary" href="#/explore">
+                Explore projects <ArrowRight size={18} />
+              </a>
+              <a className="subtle" href="#/new">
                 New repository
               </a>
-              {!source && (
-                <a className="subtle" href="#/join">
-                  Get from a peer
-                </a>
-              )}
             </div>
             <p className="intro-note">
-              Working prototype ·{" "}
-              {source && (
-                <>
-                  <a href="#/join">Get from a peer</a> ·{" "}
-                </>
-              )}
-              <a href="#/rad">Browse Radicle</a> ·{" "}
+              Working prototype · <a href="#/import">Import from GitHub</a> ·{" "}
               <button onClick={() => jump("why")}>
                 How it works <ArrowDown size={14} aria-hidden="true" />
               </button>
