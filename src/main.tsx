@@ -51,6 +51,7 @@ import {
 import { later } from "./later.tsx";
 import { Notice, useResource } from "./resource.tsx";
 import { resume, useSession } from "./git/pins.ts";
+import { hostRoute, parseHosted, parseHostRoute } from "./git/host.ts";
 import { remember, snapshotKey } from "./git/library.ts";
 import { PublicBar } from "./git/public-bar.tsx";
 import { loadMirrorProject } from "./snapshot.ts";
@@ -93,6 +94,17 @@ function OpenRepo({ dialog }: { dialog: React.RefObject<HTMLDialogElement | null
       dialog.current?.close();
       return;
     }
+    try {
+      const hosted = parseHosted(input);
+      if (hosted) {
+        location.hash = hostRoute(hosted);
+        dialog.current?.close();
+        return;
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Invalid repository host.");
+      return;
+    }
     const value = input
       .trim()
       .replace(/^https:\/\/github\.com\//i, "")
@@ -104,7 +116,7 @@ function OpenRepo({ dialog }: { dialog: React.RefObject<HTMLDialogElement | null
       return;
     }
     if (!isRepo(value)) {
-      setError("Enter owner/repo, a Radicle ID or a GitCommons invite.");
+      setError("Enter owner/repo, a Radicle ID, a GitCommons invite or a host’s clone address.");
       return;
     }
     location.hash = projectHref(value.toLowerCase());
@@ -126,7 +138,7 @@ function OpenRepo({ dialog }: { dialog: React.RefObject<HTMLDialogElement | null
         </button>
       </div>
       <form onSubmit={open}>
-        <label htmlFor="repo">Repository name, Radicle ID or peer invite</label>
+        <label htmlFor="repo">Repository name, Radicle ID, invite or clone address</label>
         <div className="form-row">
           <input
             id="repo"
@@ -724,6 +736,13 @@ function isPeerPage(hash: string) {
   if (["#/new", "#/import", "#/join", "#/recover"].includes(hash)) return true;
   // The third segment is the tab slot of a project link: an invite body or a repository name here.
   const [, mode, second, third, ...rest] = hash.split("/");
+  if (mode === "host") {
+    try {
+      return Boolean(parseHostRoute(hash));
+    } catch {
+      return true;
+    }
+  }
   if (mode === "receive") return hash.startsWith("#/receive/") && !PROJECT_TAB.test(third ?? "");
   if (mode === "import")
     return Boolean(

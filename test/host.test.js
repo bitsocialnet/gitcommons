@@ -348,6 +348,6 @@ test("host addresses always carry a publisher key", () => {
     assert.equal(parseHosted(invalid), undefined, invalid);
   assert.equal(hostOrigin(" git.example.org "), "https://git.example.org");
   assert.equal(hostOrigin("localhost:8420"), "http://localhost:8420");
-  for (const invalid of ["http://git.example.org", "https://a:b@git.example.org", "https://git.example.org/x", "ftp://a.example", ""])
+  for (const invalid of ["http://git.example.org", "https://a:b@git.example.org", "https://git.example.org/x", "http://[::1]:8420", "ftp://a.example", ""])
     assert.throws(() => hostOrigin(invalid), /repository host/, invalid);
 });

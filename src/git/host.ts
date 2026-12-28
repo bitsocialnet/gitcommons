@@ -8,8 +8,8 @@ import { deltaPlan, missingBytes, recordsStart, type Seed } from "./sync.ts";
 
 export type Hosted = { host: string; publicKey: string; repo: string };
 
-const isLoopback = (name: string) =>
-  name === "localhost" || name.endsWith(".localhost") || name === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(name);
+// The names that the page's security policy lets a browser reach without TLS.
+const isLoopback = (name: string) => name === "localhost" || name === "127.0.0.1";
 export function hostOrigin(value: string) {
   const text = value.trim();
   const named = /^https?:\/\//i.test(text);
