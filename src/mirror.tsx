@@ -1,6 +1,7 @@
 import type { Mirror, Route, Resource, FileEntry, Commit } from "./types.ts";
 import React, { useState } from "react";
 import {
+  ChevronDown,
   ChevronRight,
   Download,
   FileText,
@@ -148,6 +149,7 @@ function RefPicker({ repo, path, sha, mirror, named, tab }: ViewProps & { tab: s
         <optgroup label="Branches">{options(branches)}</optgroup>
         {tags.length > 0 && <optgroup label="Tags">{options(tags)}</optgroup>}
       </select>
+      <ChevronDown size={14} aria-hidden />
     </label>
   );
 }

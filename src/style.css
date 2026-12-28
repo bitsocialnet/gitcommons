@@ -662,9 +662,15 @@ dialog h3 {
   color: var(--muted);
   pointer-events: none;
 }
+.ref-picker select + svg {
+  right: 10px;
+  left: auto;
+}
+/* Safari ignores the padding of a native menu, which put the icon over the name. */
 .ref-picker select {
+  appearance: none;
   max-width: 240px;
-  padding: 6px 10px 6px 32px;
+  padding: 6px 32px;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--paper);
