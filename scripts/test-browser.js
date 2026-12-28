@@ -284,7 +284,7 @@ async function translation() {
     const then = "4fb9644841511888f1723019fc978896da3d5fd0";
     await writer.goto(url + "#/bitsocialnet/5chan/files/" + then + "/README.md");
     const logo = writer.locator('.readme img[data-file="docs/assets/readme-logo.png"]').first();
-    await logo.evaluate((img) => img.decode());
+    await writer.waitForFunction((img) => img.naturalWidth > 0, await logo.elementHandle());
     const shown = await logo.evaluate(async (img) =>
       Array.from(new Uint8Array(await (await fetch(img.src)).arrayBuffer())),
     );
@@ -467,8 +467,91 @@ async function publicProjects() {
   console.log("Passed public branch recovery from a standalone seeder after both browsers closed");
   console.log("Passed public project, Range reads, WebRTC without HTTP Git, offline review, git apply and fork fsck", head);
 }
+// A lost connection, a second tab and a project that moves on must not cost anyone their work.
+async function interruptions() {
+  const page = await client();
+  const context = page.context();
+  // The account form and the discussion tools look for public services. None is needed here.
+  await context.route("**/*", (route) =>
+    route.request().url().startsWith(url) ? route.fallback() : route.abort(),
+  );
+  const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+  const logIn = page.getByRole("button", { name: "Log in" });
+  await page.goto(url + "#/bitsocialnet/5chan/edit/README.md");
+  const editor = page.getByLabel("File contents");
+  await editor.fill("# Written before the connection dropped\n");
+  await context.setOffline(true);
+  await logIn.click();
+  await page
+    .getByRole("dialog")
+    .getByText(/The account form could not load/)
+    .waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  assert.equal(await focused(), "Log in");
+  await click(page, "Preview changes");
+  await click(page, "Download or share manually");
+  await page.getByRole("link", { name: "Download patch" }).waitFor();
+  const posting = page.getByText(/The form for posting this patch could not load/);
+  await posting.waitFor();
+  await context.setOffline(false);
+  await posting.getByRole("button", { name: "Try again" }).click();
+  await posting.waitFor({ state: "detached" });
+  await logIn.click();
+  await page.locator("dialog.sign-in[open]").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator("dialog.sign-in").waitFor({ state: "detached" });
+  assert.equal(await focused(), "Log in");
+
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByLabel("Radicle seed").fill("https://Seed.Example.org/");
+  await page.getByLabel(/Ask the public seeds/).uncheck();
+  await page.getByRole("button", { name: "Save services" }).click();
+  await page.getByText(/^Saved\./).waitFor();
+  assert.equal(await page.getByLabel("Radicle seed").inputValue(), "seed.example.org");
+  assert.equal(await page.getByLabel(/Ask the public seeds/).isChecked(), false);
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Save services");
+  await page.getByRole("button", { name: "Use defaults" }).click();
+  assert.equal(await page.getByLabel("Radicle seed").inputValue(), "");
+  await page.keyboard.press("Escape");
+
+  await page.goto(url + "#/import/acme/issues");
+  await page
+    .getByText(/github\.com\/acme\/issues\.git/)
+    .first()
+    .waitFor();
+  await page.goto(url + "#/new");
+  await page.locator("[name=repo]").fill("receive/app");
+  await page.locator("[name=author]").fill("Alice");
+  await page.locator("[name=readme]").fill("First version");
+  await click(page, "Create repository");
+  await page.waitForSelector(".file-list");
+  await page.goto(url + "#/receive/app/edit/README.md");
+  await editor.fill("My unfinished draft");
+  const other = await context.newPage();
+  await other.goto(url + "#/receive/app/edit/README.md");
+  // The other tab opens the same draft, so it starts over from the published text.
+  await other.getByLabel("File contents").fill("Second version");
+  await editor.fill("My unfinished draft, continued");
+  await click(other, "Preview changes");
+  await click(other, "Commit to local branch");
+  await other.locator("[name=author]").fill("Alice");
+  await click(other, "Save local commit");
+  await other.getByText(/unfinished draft of this file/).waitFor();
+  await page.getByText(/Your draft started from commit/).waitFor();
+  assert.equal(await editor.inputValue(), "My unfinished draft, continued");
+  await page.reload();
+  await page.getByText(/Your draft started from commit/).waitFor();
+  assert.equal(await editor.inputValue(), "My unfinished draft, continued");
+  await page.getByRole("button", { name: "Use the version on this page" }).click();
+  assert.equal(await editor.inputValue(), "Second version");
+  await page.getByRole("button", { name: "Continue it" }).click();
+  assert.equal(await editor.inputValue(), "My unfinished draft, continued");
+  await context.close();
+  console.log("Passed lost connection, kept drafts, focus and service choices");
+}
 async function suite() {
-  await publicProjects();
+  await Promise.all([publicProjects(), interruptions()]);
   await translation();
   announcements = 0;
   const [a, b, c, d, e, f] = await Promise.all(Array.from({ length: 6 }, () => client()));
