@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
-import { execFile, spawn } from "node:child_process";
-import { createPrivateKey, randomBytes } from "node:crypto";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { copyFileSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, get, request } from "node:http";
-import { tmpdir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
-import { createInterface } from "node:readline";
+import { join } from "node:path";
 import test from "node:test";
 import { createRepository } from "../src/git/create.ts";
 import {
@@ -20,87 +17,7 @@ import {
 } from "../src/git/host.ts";
 import { descriptor, digest, signBranch } from "../src/git/identity.ts";
 import { checkedBundle, seedFile } from "../src/git/sync.ts";
-
-const root = resolve(import.meta.dirname, "..");
-function setup(t) {
-  const dir = mkdtempSync(join(tmpdir(), "gitcommons-host-"));
-  const children = new Set();
-  t.after(() => {
-    for (const child of children) child.kill();
-    rmSync(dir, { recursive: true, force: true });
-  });
-  async function host(...args) {
-    const child = spawn(
-      process.execPath,
-      ["scripts/host.js", "--store", join(dir, "store"), "--port", "0", ...args],
-      { cwd: root, stdio: ["ignore", "pipe", "pipe"] },
-    );
-    child.stderr.pipe(process.stderr);
-    children.add(child);
-    for await (const line of createInterface({ input: child.stdout }))
-      if (line.startsWith("Host: ")) return { address: line.slice(6), child };
-    throw new Error("The host did not start");
-  }
-  // Each person has a separate configuration directory and signing key.
-  function person(name) {
-    const home = join(dir, name);
-    const env = {
-      PATH: join(root, "bin") + delimiter + process.env.PATH,
-      HOME: home,
-      GITCOMMONS_HOME: home,
-      GIT_CONFIG_GLOBAL: "/dev/null",
-      GIT_CONFIG_NOSYSTEM: "1",
-      GIT_TERMINAL_PROMPT: "0",
-    };
-    const run = (command, args) =>
-      new Promise((done) =>
-        execFile(command, args, { cwd: dir, env, timeout: 15000 }, (error, stdout, stderr) =>
-          done({ code: error ? (error.code ?? error.signal) : 0, out: stdout.trim(), err: stderr }),
-        ),
-      );
-    const tryGit = (...args) =>
-      run("git", ["-c", "user.name=" + name, "-c", "user.email=a@example.invalid", ...args]);
-    async function git(...args) {
-      const { code, out, err } = await tryGit(...args);
-      assert.equal(code, 0, err);
-      return out;
-    }
-    async function commit(repo, text) {
-      writeFileSync(join(dir, repo, "README.md"), text);
-      await git("-C", repo, "add", ".");
-      await git("-C", repo, "commit", "-qm", "Write " + text.length + " bytes");
-      return git("-C", repo, "rev-parse", "HEAD");
-    }
-    return {
-      git,
-      tryGit,
-      commit,
-      key: async () => (await run("git-remote-gitcommons", ["key"])).out,
-      signer: () =>
-        crypto.subtle.importKey(
-          "pkcs8",
-          createPrivateKey(readFileSync(join(home, "key.pem"))).export({
-            type: "pkcs8",
-            format: "der",
-          }),
-          "Ed25519",
-          false,
-          ["sign"],
-        ),
-    };
-  }
-  return { dir, host, person };
-}
-const put = async (target, body, query = "") => {
-  const response = await fetch(cloneUrl(target).slice(0, -4) + query, { method: "PUT", body });
-  return { status: response.status, text: (await response.text()).trim() };
-};
-async function hosted(target) {
-  const origin = await readBranch(target);
-  const { bundle } = await readHosted(target, origin);
-  await checkedBundle(bundle, origin);
-  return { origin, bundle };
-}
+import { hosted, put, setup } from "./host-setup.js";
 
 test("git push publishes signed commits that ordinary Git can clone after the host restarts", async (t) => {
   const { dir, host, person } = setup(t);
