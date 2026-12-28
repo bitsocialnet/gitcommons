@@ -8,10 +8,10 @@
 import { services } from "../services.ts";
 
 /**
- * Public seeds that answered on 2026-12-28, each from its own server. The first is the default and
- * the others are fallbacks.
+ * Public seeds with their own servers. The first is the default and the other is its fallback. On
+ * 2026-12-28 seed.radicle.at answered every request, while oak.radicle.garden went down for a while.
  */
-export const SEEDS = ["oak.radicle.garden", "seed.radicle.at"];
+export const SEEDS = ["seed.radicle.at", "oak.radicle.garden"];
 /** Hosts that now only redirect to oak. Browser requests refuse redirects, so old links name it here. */
 const MOVED = new Set([
   "seed.radicle.garden",
@@ -20,7 +20,7 @@ const MOVED = new Set([
   "iris.radicle.network",
   "rosa.radicle.network",
 ]);
-export const currentSeed = (host: string) => (MOVED.has(host.toLowerCase()) ? SEEDS[0] : host);
+export const currentSeed = (host: string) => (MOVED.has(host.toLowerCase()) ? "oak.radicle.garden" : host);
 /** The chosen seed first, then the public ones. */
 export function seedOrder() {
   const { seed } = services();

@@ -5,20 +5,82 @@
 export type Services = {
   /** Radicle seed that answers first. The other public seeds stay as fallbacks. */
   seed?: string;
+  /** WebSocket trackers that introduce peers to each other, in place of the public defaults. */
+  trackers?: string[];
+  /** Host of the account service offered when someone logs in or signs up. */
+  accounts?: string;
 };
 const KEY = "gitcommons.services";
+const HOST =
+  /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}(?::\d{1,5})?$/;
 
-export function services(): Services {
+/** A public host name, from a name or an https link. Undefined when it is neither. */
+export function publicHost(value: string) {
+  const host = value
+    .trim()
+    .toLowerCase()
+    .replace(/^(?:https|wss):\/\//, "")
+    .replace(/\/+$/, "");
+  return HOST.test(host) && !/\.(?:local|localhost)(?::|$)/.test(host) ? host : undefined;
+}
+
+/** One secure WebSocket address per line. Throws on a line that is not one. */
+export function parseTrackers(value: string) {
+  const lines = value.split(/[\s,]+/).filter(Boolean);
+  if (lines.length > 10) throw new Error("Use up to 10 trackers.");
+  return [
+    ...new Set(
+      lines.map((line) => {
+        let url: URL | undefined;
+        try {
+          url = new URL(line);
+        } catch {
+          /* Reported below. */
+        }
+        if (url?.protocol !== "wss:" || url.username || url.password)
+          throw new Error("“" + line + "” is not a wss:// tracker address.");
+        return url.href;
+      }),
+    ),
+  ];
+}
+
+export function parseServices(json: string | null): Services {
   try {
-    const value = JSON.parse(localStorage.getItem(KEY) || "{}");
-    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    const { seed, trackers, accounts } = JSON.parse(json || "{}") ?? {};
+    const text = (value: unknown) => (typeof value === "string" ? publicHost(value) : undefined);
+    let urls: string[] = [];
+    try {
+      if (Array.isArray(trackers)) urls = parseTrackers(trackers.join("\n"));
+    } catch {
+      /* An invalid saved list falls back to the public trackers. */
+    }
+    return {
+      ...(text(seed) && { seed: text(seed) }),
+      ...(urls.length && { trackers: urls }),
+      ...(text(accounts) && { accounts: text(accounts) }),
+    };
   } catch {
     return {};
   }
 }
-
-/** Saves one choice. An undefined value returns it to the default. Throws when storage is blocked. */
-export function choose<K extends keyof Services>(name: K, value: Services[K]) {
-  const next = { ...services(), [name]: value };
-  localStorage.setItem(KEY, JSON.stringify(next));
+export function services(): Services {
+  try {
+    return parseServices(localStorage.getItem(KEY));
+  } catch {
+    return {};
+  }
 }
+/** Replaces every choice. Empty values return to the defaults. Throws when storage is blocked. */
+export function saveServices(next: Services) {
+  const kept = parseServices(JSON.stringify(next));
+  if (Object.keys(kept).length) localStorage.setItem(KEY, JSON.stringify(kept));
+  else localStorage.removeItem(KEY);
+  return kept;
+}
+
+/** Room options for the peer client. Peers meet only when they share at least one tracker. */
+export const relays = () => {
+  const { trackers } = services();
+  return trackers ? { relayConfig: { urls: trackers } } : {};
+};

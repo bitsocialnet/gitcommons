@@ -1,3 +1,4 @@
+import { relays } from "../services.ts";
 import { verify } from "../git/identity.ts";
 import {
   MAX_MESSAGES,
@@ -33,7 +34,7 @@ export async function openInbox(endpoint: Endpoint) {
       password: target.origin?.key ?? target.id,
       identity: "none",
       maxReceiveBytes: MAX_MESSAGE + 4096,
-      ...(tracker ? { relayConfig: { urls: [tracker] }, rtcConfig: { iceServers: [] } } : {}),
+      ...(tracker ? { relayConfig: { urls: [tracker] }, rtcConfig: { iceServers: [] } } : relays()),
     },
     target.id,
   );

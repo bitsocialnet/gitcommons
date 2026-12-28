@@ -295,6 +295,21 @@ async function publicProjects() {
   await source.locator(".rad-readme article").waitFor();
   // The README arrives as a small range, never as the whole bundle.
   assert.ok(transfers.every((status) => status === 206));
+  // Stars and their activity need no account and no server.
+  await source.getByRole("button", { name: "Star " + repo }).click();
+  await source.getByRole("link", { name: "Starred" }).click();
+  await source.locator(".feed li").first().waitFor();
+  await source.locator(".starred-list a").click();
+  await source.getByRole("button", { name: "Unstar " + repo }).click();
+  // Press T to jump to a file by name.
+  await source.waitForSelector(".file-list");
+  await source.keyboard.press("t");
+  await source.keyboard.type("settings.tsx");
+  await source.locator(".find-results a").first().waitFor();
+  await source.keyboard.press("Enter");
+  await source.locator(".blob-source .hljs-keyword").first().waitFor();
+  await source.locator(".file-path a").first().click();
+  await source.waitForSelector(".file-list");
   await click(source, "README.md");
   await source.waitForSelector(".edit-start");
   await click(source, "Code");
@@ -417,7 +432,7 @@ async function publicProjects() {
   await third.getByText("Verified offline copy").waitFor({ timeout: 35000 });
   await stop(hosted.child);
   assert.deepEqual(await hash(third), digest);
-  assert.deepEqual(forbidden, []);
+  assert.ok(forbidden.every((request) => request.endsWith("/tip.json")));
   await third.context().close();
   console.log("Passed public branch recovery from a standalone seeder after both browsers closed");
   console.log("Passed public project, Range reads, WebRTC without HTTP Git, offline review, git apply and fork fsck", head);

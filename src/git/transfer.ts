@@ -1,3 +1,4 @@
+import { relays } from "../services.ts";
 import { descriptor, parseDescriptor, compatible, verify, type Origin } from "./identity.ts";
 import { deltaPlan, missingBytes, type Seed } from "./sync.ts";
 import { check } from "./pack.ts";
@@ -61,7 +62,9 @@ export async function openSwarm(s: Swarm) {
       password: anchor.key,
       identity: "none",
       maxReceiveBytes: chunkSize * 2,
-      ...(s.tracker ? { relayConfig: { urls: [s.tracker] }, rtcConfig: { iceServers: [] } } : {}),
+      ...(s.tracker
+        ? { relayConfig: { urls: [s.tracker] }, rtcConfig: { iceServers: [] } }
+        : relays()),
     },
     anchor.publicKey + "-" + anchor.key,
   );

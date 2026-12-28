@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { useAccount } from "@bitsocial/bitsocial-react-hooks";
 import { ChevronDown, KeyRound, LogOut, UserRound, X } from "lucide-react";
 import { discoverAccountService, getForgeAccountErrorCode } from "./bsip26.ts";
+import { services } from "../services.ts";
 import { closeSignIn, openSignIn, rememberSession, type SignInMode } from "./entry.tsx";
 import { isSignedInAccount, readForgeHosting } from "./forge.ts";
 import {
@@ -72,7 +73,11 @@ export function SignInDialog({ mode }: { mode: SignInMode }) {
   useEffect(() => {
     let active = true;
     discoverAccountService(defaultAccountHost()).catch((cause) => {
-      if (active && getForgeAccountErrorCode(cause) === "invalid_service") setClosed(true);
+      const code = getForgeAccountErrorCode(cause);
+      // A service that is not public yet refuses the browser, which looks like a failed request.
+      if (!active || (code !== "invalid_service" && code !== "request_failed")) return;
+      if (services().accounts || !navigator.onLine) setError(messageFor(cause, ""));
+      else setClosed(true);
     });
     return () => {
       active = false;
@@ -172,8 +177,8 @@ export function SignInDialog({ mode }: { mode: SignInMode }) {
       ) : closed ? (
         <div className="sign-in-done">
           <p>
-            <strong>Accounts are not open to everyone yet.</strong> {defaultAccountHost()} is still in
-            private beta. Log in will work here as soon as it opens.
+            <strong>Accounts are not open to everyone yet.</strong> {defaultAccountHost()} did not
+            accept this browser. Log in will work here once it does.
           </p>
           <p>
             You can do everything else now. This browser already has its own key, so you can create

@@ -1168,6 +1168,57 @@ textarea {
   width: min(540px, calc(100% - 24px));
   max-height: 90dvh;
 }
+.providers {
+  display: grid;
+  gap: 6px;
+}
+.settings .providers p {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+.settings .providers [role="alert"] {
+  color: inherit;
+}
+.providers label {
+  margin-top: 12px;
+}
+.providers input,
+.providers textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.9rem;
+  resize: vertical;
+}
+.providers small {
+  color: var(--muted);
+}
+.providers .actions {
+  margin-top: 14px;
+}
+.stats-toggle {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.stats-toggle summary {
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.peer-page input[type="file"] {
+  padding: 18px 14px;
+  border-style: dashed;
+  cursor: pointer;
+}
+.peer-page .command code {
+  min-width: 0;
+}
+.peer-page .command button {
+  flex-shrink: 0;
+  padding: 6px;
+}
 .stats .section-bar {
   padding: 0 0 6px;
 }
@@ -2595,6 +2646,9 @@ dialog.sign-in {
 .sign-in form {
   display: grid;
   gap: 7px;
+}
+.sign-in form .primary {
+  justify-content: center;
 }
 .sign-in input {
   padding: 9px 11px;

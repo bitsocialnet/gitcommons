@@ -49,7 +49,51 @@ function Code({ title, value }: { title: string; value: string }) {
     </div>
   );
 }
-function AddProject({ mode }: { mode: string }) {
+function Command({ children }: { children: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="command">
+      <code>{children}</code>
+      <button
+        type="button"
+        aria-label="Copy command"
+        onClick={() =>
+          navigator.clipboard.writeText(children).then(
+            () => {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 2000);
+            },
+            () => {},
+          )
+        }
+      >
+        {copied ? <Check size={15} /> : <Copy size={15} />}
+      </button>
+    </div>
+  );
+}
+/** Git hosts refuse browser requests from other sites, so the first copy goes through a terminal. */
+function ImportSteps({ repo }: { repo: string }) {
+  // The command goes into a shell, so use the typed name only once it is a valid repository name.
+  const source = isRepo(repo) ? repo : "owner/project";
+  const name = source.split("/")[1];
+  return (
+    <>
+      <p>
+        Bring a branch with its full history. Run one command in a terminal, then choose the file it
+        creates.
+      </p>
+      <p>From GitHub</p>
+      <Command>
+        {`git clone --single-branch https://github.com/${source}.git ./${name} && git -C ./${name} bundle create ../${name}.bundle HEAD "$(git -C ./${name} symbolic-ref HEAD)"`}
+      </Command>
+      <p>From a checkout you already have</p>
+      <Command>{`git bundle create project.bundle HEAD "$(git symbolic-ref HEAD)"`}</Command>
+    </>
+  );
+}
+function AddProject({ mode, name }: { mode: string; name: string }) {
+  const [repo, setRepo] = useState(name);
   const [error, setError] = useState("");
   const [progress, setProgress] = useState<number>();
   const active = useRef<AbortController | null>(null);
@@ -88,7 +132,7 @@ function AddProject({ mode }: { mode: string }) {
           ? "New repository"
           : mode === "join"
             ? "Get from a peer"
-            : "Import Git bundle"}
+            : "Import a repository"}
       </h1>
       {mode === "join" ? (
         <p>
@@ -98,14 +142,7 @@ function AddProject({ mode }: { mode: string }) {
       ) : mode === "new" ? (
         <p>Make the first commit on this device. You decide when to share it.</p>
       ) : (
-        <>
-          <p>Export one complete branch from a Git checkout. Review its history before sharing.</p>
-          <pre>git bundle create project.bundle HEAD "$(git symbolic-ref HEAD)"</pre>
-          <p>
-            Supports full SHA-1 bundles up to 128 MiB. Use the same name to import a newer version
-            of this branch.
-          </p>
-        </>
+        <ImportSteps repo={repo.trim()} />
       )}
       <form
         onSubmit={(e) => {
@@ -135,6 +172,8 @@ function AddProject({ mode }: { mode: string }) {
                 placeholder="owner/project"
                 required
                 maxLength={140}
+                value={repo}
+                onChange={(event) => setRepo(event.target.value)}
               />
             </label>
             {mode === "new" ? (
@@ -166,6 +205,9 @@ function AddProject({ mode }: { mode: string }) {
                   required
                   accept=".bundle,application/octet-stream"
                 />
+                <small>
+                  Up to 128 MiB, SHA-1 history. Reuse a name to add newer commits to that copy.
+                </small>
               </label>
             )}
           </>
@@ -603,7 +645,11 @@ export default function PeerPage({ hash }: { hash: string }) {
         ? "Back up signing key"
         : mode === "recover"
           ? "Restore signing key"
-          : "Peer replication") + " · GitCommons";
+          : mode === "import"
+            ? "Import a repository"
+            : mode === "new"
+              ? "New repository"
+              : "Peer replication") + " · GitCommons";
   }, []);
   return (
     <main className="peer-page">
@@ -624,7 +670,7 @@ export default function PeerPage({ hash }: { hash: string }) {
       ) : sender || mode === "receive" ? (
         <p role="alert">{error || "Open a saved repository to share it."}</p>
       ) : (
-        <AddProject mode={mode} />
+        <AddProject key={hash} mode={mode} name={isRepo(repo) ? repo : ""} />
       )}
     </main>
   );

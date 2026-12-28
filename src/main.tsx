@@ -688,19 +688,25 @@ function Project({ route }: { route: Route }) {
   if (!mirrors.length && !hasProject(route.repo) && !examples[route.repo])
     return (
       <main className="peer-page">
-        <h1>Get a copy of {route.repo}</h1>
+        <h1>{route.repo} is not here yet</h1>
         <p>
-          Ask a seeder for a GitCommons invite or import a Git bundle. Names alone do not identify a
-          trusted copy.
+          Nobody has published this repository on this site or saved it in this browser. If it is on
+          GitHub, you can bring it over with its full history.
         </p>
         <div className="actions">
-          <a className="primary" href="#/join">
+          <a className="primary" href={"#/import/" + route.repo}>
+            Bring it from GitHub
+          </a>
+          <a className="subtle" href="#/join">
             Get from a peer
           </a>
-          <a className="subtle" href="#/import">
-            Import bundle
+          <a className="subtle" href="#/explore">
+            Search Radicle
           </a>
         </div>
+        <p>
+          A name alone does not prove who published a copy. Use an invite or a source you trust.
+        </p>
       </main>
     );
   return hasProject(route.repo) ? <LocalProject route={route} /> : <RemoteProject route={route} />;
@@ -708,7 +714,7 @@ function Project({ route }: { route: Route }) {
 const PROJECT_TAB = /^(?:files|history|commit|issues|patches|readme|discussions)$/;
 /**
  * Peer tools share prefixes with project links (#/<owner>/<name>/<tab>), so owners named receive,
- * seed or backup stay reachable: an invite body is never a tab name, and a tab name is read as a
+ * import, seed or backup stay reachable: an invite body is never a tab name, and a tab name is read as a
  * repository to share only when that repository is saved here.
  */
 function isPeerPage(hash: string) {
@@ -716,6 +722,8 @@ function isPeerPage(hash: string) {
   // The third segment is the tab slot of a project link: an invite body or a repository name here.
   const [, mode, second, third, ...rest] = hash.split("/");
   if (mode === "receive") return hash.startsWith("#/receive/") && !PROJECT_TAB.test(third ?? "");
+  if (mode === "import")
+    return Boolean(second && third && !rest.length && !PROJECT_TAB.test(third));
   if (mode !== "seed" && mode !== "backup") return false;
   return Boolean(
     second && third && !rest.length && (replicas.has(second + "/" + third) || !PROJECT_TAB.test(third)),
