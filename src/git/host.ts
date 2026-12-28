@@ -31,8 +31,12 @@ export function hostOrigin(value: string) {
 export const hostName = (host: string) => new URL(host).host;
 const base = ({ host, publicKey, repo }: Hosted) => host + "/" + publicKey + "/" + repo;
 export const cloneUrl = (target: Hosted) => base(target) + ".git";
-export const hostRoute = ({ host, publicKey, repo }: Hosted) =>
-  "#/host/" + hostName(host) + "/" + publicKey + "/" + repo;
+export function hostRoute({ host, publicKey, repo }: Hosted) {
+  // A bare name means HTTPS, or HTTP on this computer. Spell out any other origin.
+  const name = hostName(host);
+  const shown = hostOrigin(name) === host ? name : encodeURIComponent(host);
+  return "#/host/" + shown + "/" + publicKey + "/" + repo;
+}
 
 function hosted(host: string, publicKey: string, path: string): Hosted | undefined {
   const repo = path.toLowerCase();
@@ -50,7 +54,7 @@ export function parseHosted(text: string) {
 }
 export function parseHostRoute(hash: string) {
   const match = /^#\/host\/([^/?#]+)\/([0-9a-f]{64})\/([^/?#]+\/[^/?#]+)$/.exec(hash);
-  return match ? hosted(match[1], match[2], match[3]) : undefined;
+  return match ? hosted(decodeURIComponent(match[1]), match[2], match[3]) : undefined;
 }
 
 async function request(url: string, init: RequestInit) {

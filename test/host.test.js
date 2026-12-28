@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { createPrivateKey, randomBytes } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
@@ -331,14 +331,42 @@ test("readers refuse a host that substitutes a publisher, a commit or an older r
   assert.match((await bob.tryGit("-C", "copy", "fetch", remote)).err, /older than revision 2/);
 });
 
+test("a push without the signing key fails and leaves no new key behind", async (t) => {
+  const { dir, host, person } = setup(t);
+  const { address } = await host("--open");
+  const alice = person("alice");
+  const target = { host: address, publicKey: await alice.key(), repo: "alice/grove" };
+  const remote = "gitcommons::" + cloneUrl(target);
+  await alice.git("init", "-q", "-b", "main", "work");
+  await alice.commit("work", "One\n");
+  await alice.git("-C", "work", "push", remote, "main");
+
+  // The same publisher on a new computer, before copying the key over.
+  const laptop = person("laptop");
+  await laptop.git("clone", "-q", remote, "copy");
+  await laptop.commit("copy", "Two\n");
+  for (const dryRun of [["--dry-run"], []]) {
+    const { code, err } = await laptop.tryGit("-C", "copy", "push", ...dryRun, remote, "main");
+    assert.notEqual(code, 0);
+    assert.match(err, /no signing key for publisher/);
+    assert.doesNotMatch(err, /Created/);
+    assert.equal(existsSync(join(dir, "laptop", "key.pem")), false);
+  }
+  copyFileSync(join(dir, "alice", "key.pem"), join(dir, "laptop", "key.pem"));
+  await laptop.git("-C", "copy", "push", remote, "main");
+});
+
 test("host addresses always carry a publisher key", () => {
   const publicKey = "ab".repeat(32);
   const target = { host: "https://git.example.org", publicKey, repo: "alice/grove" };
   assert.deepEqual(parseHosted(cloneUrl(target)), target);
   assert.deepEqual(parseHosted("gitcommons::https://git.example.org/" + publicKey + "/Alice/Grove"), target);
   assert.deepEqual(parseHostRoute(hostRoute(target)), target);
-  const local = { ...target, host: "http://127.0.0.1:8420" };
-  assert.deepEqual(parseHostRoute(hostRoute(local)), local);
+  for (const host of ["http://127.0.0.1:8420", "https://localhost:8443", "https://127.0.0.1", "https://git.example.org:8443"]) {
+    const other = { ...target, host };
+    assert.deepEqual(parseHosted(cloneUrl(other)), other);
+    assert.deepEqual(parseHostRoute(hostRoute(other)), other);
+  }
   for (const invalid of [
     "https://git.example.org/alice/grove.git",
     "https://git.example.org/" + publicKey + "/grove",
