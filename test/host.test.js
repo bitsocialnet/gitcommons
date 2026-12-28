@@ -151,8 +151,8 @@ test("git push publishes signed commits that ordinary Git can clone after the ho
   assert.equal(readFileSync(join(dir, "plain/README.md"), "utf8"), text + "\nA second commit.\n");
   assert.equal(existsSync(join(dir, "store/.incoming/wire")), false);
 
-  // The key can continue from another checkout and an empty local cache.
-  rmSync(join(dir, "alice/repos"), { recursive: true });
+  // The key can continue from another checkout with a damaged local cache.
+  writeFileSync(join(dir, "alice/repos", key, "alice/grove.gcseed"), "damaged\n");
   await alice.git("clone", "-q", "gitcommons::" + cloneUrl(target), "laptop");
   const third = await alice.commit("laptop", "Written elsewhere\n");
   await alice.git("-C", "laptop", "push", "-q");

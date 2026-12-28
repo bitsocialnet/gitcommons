@@ -6,16 +6,16 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes } from "node:crypto";
 import {
-  closeSync, existsSync, mkdirSync, mkdtempSync, openAsBlob, openSync, readFileSync, renameSync, rmSync, writeFileSync,
+  closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { repackUpdate } from "../src/git/create.ts";
 import { cloneUrl, hostName, hostRoute, parseHosted, publish, readBranch, readHosted } from "../src/git/host.ts";
-import { compatible, descriptor, parseDescriptor, signBranch } from "../src/git/identity.ts";
+import { compatible, descriptor, digest, parseDescriptor, signBranch, verify } from "../src/git/identity.ts";
 import { indexPack, MAX_BUNDLE } from "../src/git/pack.ts";
-import { checkedBundle, readSeed, seedFile } from "../src/git/sync.ts";
+import { checkedBundle, seedFile } from "../src/git/sync.ts";
 
 const home =
   process.env.GITCOMMONS_HOME ||
@@ -93,9 +93,25 @@ async function helper(address) {
     store(paths.seen, descriptor(tip));
   }
 
+  // This copy was fully checked before it was signed. Confirm that it is intact,
+  // and fall back to the host's copy when it is not.
+  async function cached() {
+    if (!existsSync(paths.seed)) return undefined;
+    const file = new Uint8Array(readFileSync(paths.seed));
+    const cut = file.indexOf(10);
+    try {
+      const origin = await verify(parseDescriptor(new TextDecoder().decode(file.subarray(0, cut))));
+      const bytes = file.subarray(cut + 1);
+      if ((await digest(bytes)) === origin.digest) return { origin, bundle: new Blob([bytes]) };
+    } catch {
+      // Handled below, like a checksum that does not match.
+    }
+    say("The saved copy in " + paths.seed + " is damaged. Using the host's copy.");
+  }
+
   // The newest signed revision this publisher has, with its bundle.
   async function latest() {
-    const saved = existsSync(paths.seed) ? await readSeed(await openAsBlob(paths.seed)) : undefined;
+    const saved = await cached();
     if (!tip || (saved && saved.origin.seq >= tip.seq)) return saved;
     const { bundle } = await readHosted(target, tip, saved);
     await checkedBundle(bundle, tip);

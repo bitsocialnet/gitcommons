@@ -208,22 +208,23 @@ export async function openStore({ directory, allow = [], open: anyone = false, q
   // input iterates over a seeder file: the signed line, then the bundle. With
   // base, the bundle leaves out the records of the revision with that digest.
   async function receive(id, base, input) {
+    let start = Buffer.alloc(0);
+    let cut;
+    while ((cut = start.indexOf(10)) < 0) {
+      const { value } = await input.next();
+      if (!value || start.length > 8192) throw new Refused(400, "Expected a signed GitCommons branch.");
+      start = Buffer.concat([start, value]);
+    }
+    const origin = await answer(400, () => parseDescriptor(start.toString("utf8", 0, cut)));
+    if (origin.publicKey !== id.publicKey || origin.repo !== id.repo)
+      throw new Refused(403, "This revision belongs to another publisher or repository.");
+    await answer(403, () => verify(origin));
+    if (!anyone && !allow.includes(id.publicKey))
+      throw new Refused(403, "This host does not accept pushes from publisher " + id.publicKey + ".");
+    // Only a signed revision from an accepted publisher can occupy a slot.
     if (uploads >= MAX_UPLOADS) throw new Refused(503, "The host is busy. Try again shortly.");
     uploads++;
     try {
-      let start = Buffer.alloc(0);
-      let cut;
-      while ((cut = start.indexOf(10)) < 0) {
-        const { value } = await input.next();
-        if (!value || start.length > 8192) throw new Refused(400, "Expected a signed GitCommons branch.");
-        start = Buffer.concat([start, value]);
-      }
-      const origin = await answer(400, () => parseDescriptor(start.toString("utf8", 0, cut)));
-      if (origin.publicKey !== id.publicKey || origin.repo !== id.repo)
-        throw new Refused(403, "This revision belongs to another publisher or repository.");
-      await answer(403, () => verify(origin));
-      if (!anyone && !allow.includes(id.publicKey))
-        throw new Refused(403, "This host does not accept pushes from publisher " + id.publicKey + ".");
       const rest = start.subarray(cut + 1);
       return await serial(key(id), () => install(id, base, origin, input, rest));
     } finally {
