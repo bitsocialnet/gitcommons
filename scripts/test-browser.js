@@ -322,6 +322,10 @@ async function publicProjects() {
   await reader.locator(".public-bar summary").click();
   await reader.getByRole("button", { name: /Connect to peers/ }).click();
   await reader.getByText("Verified offline copy").waitFor({ timeout: 35000 });
+  // Opening the page asked the site for the README. The peer copy then supplies it.
+  await reader.locator(".rad-readme article").waitFor();
+  assert.ok(forbidden.every((request) => request.endsWith("/tip.json")));
+  forbidden.length = 0;
   // The recipient disconnects before verifying the bytes.
   await source.getByText(/Seeding · \d+ connected · [1-9].* served/).waitFor();
   await click(source, "Stop seeding");

@@ -226,7 +226,8 @@ function Files({
               <h2>
                 <FileText size={17} /> {findReadme(result.data.entries)!.name}
               </h2>
-              <Readme repo={repo} mirror={mirror} />
+              {/* A copy saved from a peer replaces a README the site could not load. */}
+              <Readme key={String(savedSnapshots.has(repo))} repo={repo} mirror={mirror} />
             </section>
           )}
         </>
