@@ -252,6 +252,11 @@ export function decide(
 ) {
   check(canReview(target, publisher), "This device does not hold the maintainer key.");
   check(commit || target.maintainer, "Only a designated maintainer can request changes.");
+  // Checking a certificate takes the repository's room secret, which must stay out of a public inbox.
+  check(
+    target.origin || !certificate,
+    "Public projects cannot verify this restored key. Review from the browser that created the repository.",
+  );
   return signed<Decision>(
     target,
     {
