@@ -71,6 +71,15 @@ function Markdown({ text, seed, rid, sha, path = "" }: { text: string; seed: str
           const url = new URL(ref);
           if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error();
           if (!image) el.setAttribute("rel", "noreferrer");
+          // Loading it would tell another site who reads this page. Offer a link instead.
+          else if (el.closest("a")) el.replaceWith(el.getAttribute("alt") || url.hostname);
+          else {
+            const link = document.createElement("a");
+            link.href = url.href;
+            link.rel = "noreferrer";
+            link.textContent = el.getAttribute("alt") || "Image on " + url.hostname;
+            el.replaceWith(link);
+          }
           continue;
         }
         if (!sha) throw new Error();

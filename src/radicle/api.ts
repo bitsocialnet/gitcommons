@@ -21,10 +21,11 @@ const MOVED = new Set([
   "rosa.radicle.network",
 ]);
 export const currentSeed = (host: string) => (MOVED.has(host.toLowerCase()) ? "oak.radicle.garden" : host);
-/** The chosen seed first, then the public ones. */
+/** The chosen seed first, then the public ones unless settings leave them out. */
 export function seedOrder() {
-  const { seed } = services();
-  return typeof seed === "string" && isSeedHost(seed) ? [...new Set([seed, ...SEEDS])] : SEEDS;
+  const { seed, onlySeed } = services();
+  if (!seed || !isSeedHost(seed)) return SEEDS;
+  return [...new Set([currentSeed(seed), ...(onlySeed ? [] : SEEDS)])];
 }
 
 const RID = /^rad:z[1-9A-HJ-NP-Za-km-z]{20,60}$/;

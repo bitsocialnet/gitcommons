@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { parseServices, parseTrackers, publicHost } from "../src/services.ts";
 import { parseRoute } from "../src/project.ts";
+import { SEEDS, seedOrder } from "../src/radicle/api.ts";
 
 test("a service is a public host, however it is pasted", () => {
   assert.equal(publicHost(" https://Seed.Example.org/ "), "seed.example.org");
@@ -41,6 +42,21 @@ test("damaged choices return to the defaults", () => {
     seed: "seed.example.org",
     trackers: ["wss://t.example/"],
   });
+});
+
+test("the chosen seed answers alone when the public ones are left out", (t) => {
+  const store = {};
+  t.mock.getter(globalThis, "localStorage", () => ({ getItem: () => JSON.stringify(store) }));
+  assert.deepEqual(seedOrder(), SEEDS);
+  store.seed = "seed.example.org";
+  assert.deepEqual(seedOrder(), ["seed.example.org", ...SEEDS]);
+  store.onlySeed = true;
+  assert.deepEqual(seedOrder(), ["seed.example.org"]);
+  // This address only redirects, and requests refuse redirects.
+  store.seed = "seed.radicle.garden";
+  assert.deepEqual(seedOrder(), ["oak.radicle.garden"]);
+  delete store.seed;
+  assert.deepEqual(parseServices(JSON.stringify(store)), {});
 });
 
 test("an owner named import keeps its project pages", () => {

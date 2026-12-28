@@ -5,6 +5,8 @@
 export type Services = {
   /** Radicle seed that answers first. The other public seeds stay as fallbacks. */
   seed?: string;
+  /** Ask only the chosen seed, so no other seed learns what this browser reads. */
+  onlySeed?: true;
   /** WebSocket trackers that introduce peers to each other, in place of the public defaults. */
   trackers?: string[];
   /** Host of the account service offered when someone logs in or signs up. */
@@ -47,7 +49,7 @@ export function parseTrackers(value: string) {
 
 export function parseServices(json: string | null): Services {
   try {
-    const { seed, trackers, accounts } = JSON.parse(json || "{}") ?? {};
+    const { seed, onlySeed, trackers, accounts } = JSON.parse(json || "{}") ?? {};
     const text = (value: unknown) => (typeof value === "string" ? publicHost(value) : undefined);
     let urls: string[] = [];
     try {
@@ -56,7 +58,7 @@ export function parseServices(json: string | null): Services {
       /* An invalid saved list falls back to the public trackers. */
     }
     return {
-      ...(text(seed) && { seed: text(seed) }),
+      ...(text(seed) && { seed: text(seed), ...(onlySeed === true && { onlySeed }) }),
       ...(urls.length && { trackers: urls }),
       ...(text(accounts) && { accounts: text(accounts) }),
     };

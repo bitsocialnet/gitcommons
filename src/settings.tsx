@@ -1,10 +1,11 @@
-import React, { lazy, Suspense, useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Moon, Sun, Settings2, X } from "lucide-react";
+import { later } from "./later.tsx";
 import { parseTrackers, publicHost, saveServices, services } from "./services.ts";
 import { accountsAvailable } from "./accounts/entry.tsx";
 import { DEFAULT_FORGE_RPC_URL } from "./accounts/host.ts";
-import { SEEDS } from "./radicle/api.ts";
-const Stats = lazy(() => import("./stats.tsx"));
+import { currentSeed, SEEDS } from "./radicle/api.ts";
+const Stats = later(() => import("./stats.tsx").then((m) => m.default), "Peer-to-peer statistics");
 export function Theme() {
   const [dark, setDark] = useState(document.documentElement.dataset.theme === "dark");
   function toggle() {
@@ -64,12 +65,15 @@ function useOfflineStatus() {
   }, []);
   return { offline, status };
 }
-/** Every service GitCommons talks to, with what each one learns. Nothing here is required. */
+/** The services anyone can replace, with what each one learns. Nothing here is required. */
 function Providers() {
   const [saved, setSaved] = useState(services);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const custom = Object.keys(saved).length > 0;
+  const form = useRef<HTMLFormElement>(null);
+  // Show what was saved, tidied up, without rebuilding the form and losing keyboard focus.
+  useEffect(() => form.current?.reset(), [saved]);
   function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -83,9 +87,11 @@ function Providers() {
         if (value && !parsed) throw new Error("“" + value + "” is not a public host name.");
         return parsed;
       };
+      const seed = host("seed");
       setSaved(
         saveServices({
-          seed: host("seed"),
+          ...(seed && { seed: currentSeed(seed) }),
+          ...(!data.has("fallback") && { onlySeed: true }),
           trackers: parseTrackers(field("trackers")),
           accounts: host("accounts"),
         }),
@@ -96,7 +102,7 @@ function Providers() {
     }
   }
   return (
-    <form key={JSON.stringify(saved)} className="providers" onSubmit={save}>
+    <form ref={form} className="providers" onSubmit={save}>
       <h3>Services</h3>
       <p>
         Nobody runs GitCommons for you. These defaults work without setup, and you can point each
@@ -118,7 +124,13 @@ function Providers() {
           <option key={seed} value={seed} />
         ))}
       </datalist>
-      <small id="service-seed-note">Sees which Radicle repositories you open.</small>
+      <small id="service-seed-note">
+        Sees your network address and the Radicle repositories you open or star.
+      </small>
+      <label className="check">
+        <input type="checkbox" name="fallback" defaultChecked={!saved.onlySeed} />
+        Ask the public seeds when mine has no answer
+      </label>
       <label htmlFor="service-trackers">Peer trackers</label>
       <textarea
         id="service-trackers"
@@ -132,7 +144,8 @@ function Providers() {
       />
       <small id="service-trackers-note">
         Introduce browsers that share a repository. They see your network address, never your files.
-        Both peers need one tracker in common.
+        Both peers need one tracker in common. Public Google and Cloudflare STUN servers help them
+        connect and see the address too.
       </small>
       {accountsAvailable() && (
         <>
@@ -163,6 +176,8 @@ function Providers() {
                 setSaved(saveServices({}));
                 setError("");
                 setStatus("Back to the defaults.");
+                // This button is about to disappear.
+                form.current?.querySelector<HTMLButtonElement>("button.primary")?.focus();
               } catch {
                 setError("Could not save these services.");
               }
@@ -178,7 +193,7 @@ function Providers() {
 }
 
 export function Settings() {
-  const ref = React.useRef<HTMLDialogElement>(null);
+  const ref = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [stats, setStats] = useState(false);
   const { offline, status } = useOfflineStatus();
@@ -228,11 +243,7 @@ export function Settings() {
           >
             {/* Reading these starts the Bitsocial client, so wait until someone asks. */}
             <summary>Peer-to-peer statistics</summary>
-            {stats && (
-              <Suspense fallback={<p role="status">Loading P2P stats…</p>}>
-                <Stats />
-              </Suspense>
-            )}
+            {stats && <Stats loading={<p role="status">Loading P2P stats…</p>} />}
           </details>
         )}
       </dialog>

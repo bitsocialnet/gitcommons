@@ -1195,6 +1195,18 @@ textarea {
 .providers small {
   color: var(--muted);
 }
+.providers .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 0.86rem;
+  font-weight: 400;
+}
+.providers .check input {
+  width: auto;
+  margin: 0;
+}
 .providers .actions {
   margin-top: 14px;
 }
