@@ -27,8 +27,8 @@ import { Settings, Theme } from "./settings.tsx";
 import { openBugReport } from "./components/bug-report-button.ts";
 import { Home, descriptions } from "./home.tsx";
 import { AccountButton, PROFILE_ROUTE, SignInHost } from "./accounts/entry.tsx";
-import { parseRadRoute, radHref } from "./radicle/route.ts";
-import { DEFAULT_SEED, parseRadicleInput } from "./radicle/api.ts";
+import { parseRadRoute, radHref, radLink } from "./radicle/route.ts";
+import { parseRadicleInput } from "./radicle/api.ts";
 import darkBrand from "../design/logo/gitcommons-logo-on-dark.svg";
 import brand from "../design/logo/gitcommons-logo-on-light.svg";
 import {
@@ -55,6 +55,7 @@ import { PublicBar } from "./git/public-bar.tsx";
 import { loadMirrorProject } from "./snapshot.ts";
 import { MirrorBrowser, DownloadGit } from "./mirror.tsx";
 import { typing } from "./find-file.tsx";
+import { StarButton } from "./star-button.tsx";
 import Readme from "./readme.tsx";
 import Discussions from "./discussions.tsx";
 import Collaboration from "./collaboration.tsx";
@@ -69,7 +70,9 @@ import "./inbox/inbox.css";
 
 const Profile = React.lazy(() => import("./accounts/profile.tsx").then((m) => ({ default: m.Profile })));
 const PeerPage = React.lazy(() => import("./git/peer-page.tsx"));
-const RadicleExplore = React.lazy(() => import("./radicle/page.tsx").then((m) => ({ default: m.RadicleExplore })));
+const Explore = React.lazy(() => import("./explore.tsx").then((m) => ({ default: m.Explore })));
+const Starred = React.lazy(() => import("./starred.tsx").then((m) => ({ default: m.Starred })));
+const RadicleFind = React.lazy(() => import("./radicle/page.tsx").then((m) => ({ default: m.RadicleFind })));
 const RadicleRepo = React.lazy(() => import("./radicle/page.tsx").then((m) => ({ default: m.RadicleRepo })));
 const projectHref = (repo: string, tab = hasProject(repo) ? "files" : "discussions") =>
   "#/" + repo + "/" + tab;
@@ -84,7 +87,7 @@ function OpenRepo({ dialog }: { dialog: React.RefObject<HTMLDialogElement | null
     const input = String(new FormData(e.currentTarget).get("repository"));
     const radicle = parseRadicleInput(input);
     if (radicle) {
-      location.hash = radHref(radicle.seed ?? DEFAULT_SEED, radicle.rid);
+      location.hash = radicle.seed ? radHref(radicle.seed, radicle.rid) : radLink(radicle.rid);
       dialog.current?.close();
       return;
     }
@@ -391,6 +394,7 @@ function ProjectLayout({
             {meta?.description && <p>{meta.description}</p>}
             {info.error && tab !== "files" && tab !== "history" && <Notice resource={info} />}
           </div>
+          {hasProject(repo) && <StarButton star={{ id: repo, name: repo, description: meta?.description }} />}
         </div>
         <div className="project-meta">
           {meta?.default_branch && (
@@ -764,21 +768,14 @@ function App() {
             <img className="light-logo" src={brand} alt="GitCommons" />
             <img className="dark-logo" src={darkBrand} alt="GitCommons" />
           </a>
-          {home && (
-            <nav className="home-nav">
-              {[
-                ["why", "Why"],
-                ["about", "How it works"],
-                ["compare", "Compare"],
-                ["roadmap", "Roadmap"],
-                ["repositories", "Repositories"],
-              ].map(([id, label]) => (
-                <button key={id} onClick={() => document.getElementById(id)?.scrollIntoView()}>
-                  {label}
-                </button>
-              ))}
-            </nav>
-          )}
+          <nav className="site-nav" aria-label="GitCommons">
+            <a href="#/explore" aria-current={hash === "#/explore" ? "page" : undefined}>
+              Explore
+            </a>
+            <a href="#/starred" aria-current={hash === "#/starred" ? "page" : undefined}>
+              Starred
+            </a>
+          </nav>
           <div className="tools">
             <button
               className="open"
@@ -812,6 +809,12 @@ function App() {
         </ReaderBoundary>
       ) : home ? (
         <Home open={openRepository} />
+      ) : hash === "#/explore" || hash === "#/starred" ? (
+        <ReaderBoundary key={hash}>
+          <React.Suspense fallback={<p className="notice">Opening…</p>}>
+            {hash === "#/explore" ? <Explore /> : <Starred />}
+          </React.Suspense>
+        </ReaderBoundary>
       ) : hash === "#/inbox" ? (
         <Activity />
       ) : profile ? (
@@ -825,8 +828,10 @@ function App() {
           <React.Suspense fallback={<p className="notice">Opening Radicle…</p>}>
             {rad.kind === "repo" ? (
               <RadicleRepo route={rad} />
+            ) : rad.kind === "find" ? (
+              <RadicleFind rid={rad.rid} />
             ) : (
-              <RadicleExplore seed={/^#\/rad\/?$/.test(hash) ? undefined : rad.seed} />
+              <Explore key={hash} seed={/^#\/rad\/?$/.test(hash) ? undefined : rad.seed} />
             )}
           </React.Suspense>
         </ReaderBoundary>

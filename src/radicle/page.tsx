@@ -15,27 +15,25 @@ import {
   GitPullRequest,
   History,
   Network,
-  Search,
   ShieldCheck,
   Users,
 } from "lucide-react";
 import { Notice, useResource } from "../resource.tsx";
 import { Diff } from "../collaboration.tsx";
 import { Code } from "../code.tsx";
+import { StarButton } from "../star-button.tsx";
 import { isRepo, mirrors, replicas } from "../project.ts";
 import { importBundle } from "../git/import.ts";
 import { followHeadingLink } from "../readme.tsx";
 import {
-  DEFAULT_SEED,
   RadicleError,
-  SEEDS,
   authorName,
-  exploreDirectory,
   isRid,
   isSeedHost,
   isSha,
-  parseRadicleInput,
+  onSeed,
   radicle,
+  seedOrder,
   shortDid,
   unifiedDiff,
   type RadAuthor,
@@ -45,7 +43,7 @@ import {
   type RadRevision,
 } from "./api.ts";
 import { fetchRadicleBranch } from "./clone.ts";
-import { radHref, radPathHref, resolveRepoPath, type RadRoute, type RadTab } from "./route.ts";
+import { radHref, radLink, radPathHref, resolveRepoPath, type RadRoute, type RadTab } from "./route.ts";
 
 type RepoRoute = Extract<RadRoute, { kind: "repo" }>;
 const day = (seconds: number) =>
@@ -116,8 +114,8 @@ function CopyCommand({ command, label }: { command: string; label: string }) {
   );
 }
 
-function SeedPicker({ seed, rid }: { seed: string; rid?: string }) {
-  const options = SEEDS.includes(seed) ? SEEDS : [seed, ...SEEDS];
+export function SeedPicker({ seed, rid }: { seed: string; rid?: string }) {
+  const options = [...new Set([...seedOrder(), seed])];
   return (
     <label className="seed-picker">
       <Network size={14} aria-hidden /> Seed
@@ -127,110 +125,6 @@ function SeedPicker({ seed, rid }: { seed: string; rid?: string }) {
         ))}
       </select>
     </label>
-  );
-}
-
-const loadDirectory = (key: string, signal: AbortSignal) => exploreDirectory(JSON.parse(key), signal);
-
-export function RadicleExplore({ seed: selected }: { seed?: string }) {
-  const [query, setQuery] = useState("");
-  const [directory, setDirectory] = useState({ seed: selected, query: "", page: 0 });
-  const { query: submitted, page } = directory;
-  const [error, setError] = useState("");
-  const result = useResource(loadDirectory, JSON.stringify(directory));
-  const seed = result.data?.seed ?? directory.seed ?? DEFAULT_SEED;
-  const setPage = (page: number) => setDirectory({ seed, query: "", page });
-  useEffect(() => {
-    document.title = "Radicle · GitCommons";
-  }, []);
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
-    const parsed = parseRadicleInput(query);
-    if (parsed) {
-      location.hash = radHref(parsed.seed ?? seed, parsed.rid);
-      return;
-    }
-    if (query.trim().startsWith("rad:")) return setError("That is not a valid Radicle ID.");
-    setError("");
-    setDirectory({ seed, query: query.trim(), page: 0 });
-  }
-  return (
-    <main className="workspace rad-explore">
-      <header className="rad-explore-head">
-        <div>
-          <h1>Browse Radicle repositories</h1>
-          <p>
-            Read code, issues and patches straight from Radicle seed nodes, then copy any repository
-            into GitCommons with its full history. Nothing passes through a GitCommons server.
-          </p>
-        </div>
-        <SeedPicker seed={seed} />
-      </header>
-      <form className="rad-search" onSubmit={submit} role="search">
-        <label htmlFor="rad-query" className="visually-hidden">
-          Search repositories or open a Radicle ID
-        </label>
-        <Search size={17} aria-hidden />
-        <input
-          id="rad-query"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search by name, or paste rad:z… or a radicle.network link"
-          autoCapitalize="off"
-          spellCheck={false}
-        />
-        <button className="primary">{parseRadicleInput(query) ? "Open" : "Search"}</button>
-      </form>
-      {error && <p role="alert" className="notice">{error}</p>}
-      {!directory.seed && result.data && seed !== DEFAULT_SEED && (
-        <p role="status" className="notice">
-          {DEFAULT_SEED} was unavailable. Showing repositories from {seed}.
-        </p>
-      )}
-      {!result.data || result.loading || result.error ? (
-        <Notice resource={result} loading={directory.seed ? "Asking " + seed + "…" : "Finding a public Radicle seed…"} />
-      ) : result.data.rows.length ? (
-        <>
-          <ul className="topics rad-repos">
-            {result.data.rows.map((repo) => (
-              <li key={repo.rid}>
-                <a href={radHref(seed, repo.rid)}>
-                  <Folder size={18} aria-hidden />
-                  <span className="topic-text">
-                    <strong>{repo.name}</strong>
-                    <small>
-                      {repo.description || "No description"} · <code>{repo.rid.slice(0, 14)}…</code>
-                    </small>
-                  </span>
-                  <span className="rad-counts">
-                    {repo.issues.open ? <span><CircleDot size={14} /> {repo.issues.open}</span> : null}
-                    {repo.patches.open ? <span><GitPullRequest size={14} /> {repo.patches.open}</span> : null}
-                    {repo.seeding ? <span title="Seeding nodes"><Network size={14} /> {repo.seeding}</span> : null}
-                  </span>
-                </a>
-              </li>
-            ))}
-          </ul>
-          {!submitted && (
-            <nav className="code-pages" aria-label="Repository pages">
-              {page > 0 && <button className="subtle" onClick={() => setPage(page - 1)}>Newer</button>}
-              {result.data.rows.length === 30 && <button className="subtle" onClick={() => setPage(page + 1)}>Older</button>}
-            </nav>
-          )}
-        </>
-      ) : (
-        <>
-          <p className="notice">
-            {submitted ? "No repositories match on " + seed + "." : page ? "No more repositories." : "This seed lists no repositories."}
-          </p>
-          {!submitted && page > 0 && (
-            <nav className="code-pages" aria-label="Repository pages">
-              <button className="subtle" onClick={() => setPage(page - 1)}>Newer</button>
-            </nav>
-          )}
-        </>
-      )}
-    </main>
   );
 }
 
@@ -339,7 +233,7 @@ function RadHistory({ route, repo }: { route: RepoRoute; repo: RadRepo }) {
         {result.data.map((c) => (
           <li key={c.id}>
             <GitCommitHorizontal size={18} aria-hidden />
-            <a href={explorerUrl(seed, rid) + "/commits/" + c.id} target="_blank" rel="noreferrer">
+            <a href={radHref(seed, rid, "history", c.id)}>
               <strong>{c.summary || "Untitled commit"}</strong>
               <small>
                 {c.author.name} · <time dateTime={new Date(c.committer.time * 1000).toISOString()}>{day(c.committer.time)}</time>
@@ -353,6 +247,59 @@ function RadHistory({ route, repo }: { route: RepoRoute; repo: RadRepo }) {
         {page > 0 && <button className="subtle" onClick={() => setPage(page - 1)}>Newer</button>}
         {result.data.length === 30 && <button className="subtle" onClick={() => setPage(page + 1)}>Older</button>}
       </nav>
+    </>
+  );
+}
+
+function RadCommitView({ route }: { route: RepoRoute }) {
+  const { seed, rid, id } = route;
+  const load = useCallback(
+    async (key: string, signal: AbortSignal) => {
+      const data = await radicle.commit(seed, rid, key, signal);
+      if (data.commit.id !== key) throw new RadicleError(0, seed + " answered with a different commit. Try another seed.");
+      return data;
+    },
+    [seed, rid],
+  );
+  const result = useResource(load, id!);
+  const { commit, diff } = result.data ?? {};
+  return (
+    <>
+      <div className="section-bar">
+        <a href={radHref(seed, rid, "history")}>← All commits</a>
+        <a href={explorerUrl(seed, rid) + "/commits/" + id} target="_blank" rel="noreferrer">
+          On radicle.network <ArrowUpRight size={13} />
+        </a>
+      </div>
+      {!commit || !diff || result.error ? (
+        <Notice resource={result} loading="Loading the commit…" />
+      ) : (
+        <article className="thread">
+          <h2>{commit.summary || "Untitled commit"}</h2>
+          <p className="byline">
+            {commit.author.name} · {day(commit.committer.time)} · <code title={commit.id}>{commit.id.slice(0, 8)}</code>
+            {commit.parents.map((parent) => (
+              <React.Fragment key={parent}>
+                {" "}
+                · Parent{" "}
+                <a href={radHref(seed, rid, "history", parent)}>
+                  <code>{parent.slice(0, 8)}</code>
+                </a>
+              </React.Fragment>
+            ))}
+          </p>
+          {commit.description && <p className="commit-body">{commit.description}</p>}
+          <section className="changes">
+            {diff.stats && (
+              <h3>
+                {diff.stats.filesChanged} {diff.stats.filesChanged === 1 ? "file" : "files"} · +
+                {diff.stats.insertions} −{diff.stats.deletions}
+              </h3>
+            )}
+            {diff.files.length ? <Diff diff={unifiedDiff(diff)} /> : <p>No file changes.</p>}
+          </section>
+        </article>
+      )}
     </>
   );
 }
@@ -388,7 +335,7 @@ function RadList({ route, repo }: { route: RepoRoute; repo: RadRepo }) {
               setPage(0);
             }}
           >
-            {s[0].toUpperCase() + s.slice(1)} <small>{counts[s] ?? 0}</small>
+            {s[0].toUpperCase() + s.slice(1)} {counts[s] ? <small>{counts[s]}</small> : null}
           </button>
         ))}
       </div>
@@ -687,6 +634,22 @@ function RadSidebar({ seed, rid, repo }: { seed: string; rid: string; repo: RadR
   );
 }
 
+const findSeed = (rid: string, signal: AbortSignal) =>
+  onSeed((seed, attempt) => radicle.repo(seed, rid, attempt), signal);
+/** #/rad/<rid> names no seed. Open the repository on the first one that has it. */
+export function RadicleFind({ rid }: { rid: string }) {
+  const result = useResource(findSeed, rid);
+  const seed = result.data?.seed;
+  useEffect(() => {
+    if (seed) location.replace(radHref(seed, rid));
+  }, [seed, rid]);
+  return (
+    <main className="workspace">
+      <Notice resource={result} loading="Finding a Radicle seed that has this repository…" />
+    </main>
+  );
+}
+
 export function RadicleRepo({ route }: { route: RepoRoute }) {
   const { seed, rid, tab } = route;
   const info = useResource(
@@ -710,7 +673,7 @@ export function RadicleRepo({ route }: { route: RepoRoute }) {
         <Notice resource={info} loading={"Asking " + seed + " for " + rid + "…"} />
         {info.error && (
           <p className="notice">
-            <SeedPicker seed={seed} rid={rid} />
+            <a href={radLink(rid)}>Find a seed that has it</a>, or choose one: <SeedPicker seed={seed} rid={rid} />
           </p>
         )}
       </main>
@@ -732,6 +695,7 @@ export function RadicleRepo({ route }: { route: RepoRoute }) {
             <h1>{repo.name}</h1>
             {repo.description && <p>{repo.description}</p>}
           </div>
+          <StarButton star={{ id: rid, name: repo.name, description: repo.description }} />
         </div>
         <div className="project-meta">
           <span>
@@ -765,7 +729,7 @@ export function RadicleRepo({ route }: { route: RepoRoute }) {
           ) : tab === "files" ? (
             <RadFiles route={route} repo={repo} />
           ) : tab === "history" ? (
-            <RadHistory route={route} repo={repo} />
+            route.id ? <RadCommitView route={route} /> : <RadHistory route={route} repo={repo} />
           ) : route.id ? (
             <RadRecord route={route} />
           ) : (

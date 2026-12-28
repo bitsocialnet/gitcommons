@@ -5,18 +5,27 @@
  * Radicle removed httpd's write endpoints in 2024, and nodes only speak Noise over TCP, so a
  * browser can read and clone from Radicle but cannot publish to it without a Radicle node.
  */
-export const DEFAULT_SEED = "seed.radicle.garden";
+import { services } from "../services.ts";
+
 /**
- * Public seeds checked on 2026-12-28. The .garden and .network hosts all redirect to oak, so they
- * fail together. seed.radicle.at answers from its own server and stays second as the real fallback.
+ * Public seeds that answered on 2026-12-28, each from its own server. The first is the default and
+ * the others are fallbacks.
  */
-export const SEEDS = [
+export const SEEDS = ["oak.radicle.garden", "seed.radicle.at"];
+/** Hosts that now only redirect to oak. Browser requests refuse redirects, so old links name it here. */
+const MOVED = new Set([
   "seed.radicle.garden",
-  "seed.radicle.at",
-  "oak.radicle.garden",
+  "iris.radicle.garden",
+  "rosa.radicle.garden",
   "iris.radicle.network",
   "rosa.radicle.network",
-];
+]);
+export const currentSeed = (host: string) => (MOVED.has(host.toLowerCase()) ? SEEDS[0] : host);
+/** The chosen seed first, then the public ones. */
+export function seedOrder() {
+  const { seed } = services();
+  return typeof seed === "string" && isSeedHost(seed) ? [...new Set([seed, ...SEEDS])] : SEEDS;
+}
 
 const RID = /^rad:z[1-9A-HJ-NP-Za-km-z]{20,60}$/;
 const SHA = /^[0-9a-f]{40}$/;
@@ -37,12 +46,12 @@ export function parseRadicleInput(input: string): { rid: string; seed?: string }
     const git = url.pathname.match(/^\/(z[1-9A-HJ-NP-Za-km-z]{20,60})\.git\/?$/)?.[1];
     if (git)
       return url.protocol === "https:" && !url.username && !url.password && isSeedHost(url.host)
-        ? { rid: "rad:" + git, seed: url.host }
+        ? { rid: "rad:" + git, seed: currentSeed(url.host) }
         : undefined;
     const rid = decodeURIComponent(url.pathname + url.hash).match(/rad:z[1-9A-HJ-NP-Za-km-z]{20,60}/)?.[0];
     if (!rid) return undefined;
     const seed = decodeURIComponent(url.pathname + url.hash).match(/\/nodes\/([^/]+)\//)?.[1];
-    return { rid, ...(seed && isSeedHost(seed) ? { seed } : {}) };
+    return { rid, ...(seed && isSeedHost(seed) ? { seed: currentSeed(seed) } : {}) };
   } catch {
     return undefined;
   }
@@ -192,14 +201,18 @@ export const radicle = {
     get<RadBlob>(seed, `/repos/${enc(rid)}/blob/${sha}/${pathOf(path)}`, signal),
   readme: (seed: string, rid: string, sha: string, signal?: AbortSignal) =>
     get<RadBlob>(seed, `/repos/${enc(rid)}/readme/${sha}`, signal),
-  commits: (seed: string, rid: string, sha: string, page = 0, signal?: AbortSignal) =>
-    get<RadCommit[]>(seed, `/repos/${enc(rid)}/commits?parent=${sha}&page=${page}&perPage=30`, signal),
-  issues: (seed: string, rid: string, status: string, page = 0, signal?: AbortSignal) =>
-    get<RadIssue[]>(seed, `/repos/${enc(rid)}/issues?status=${enc(status)}&page=${page}&perPage=30`, signal),
+  pinned: async (seed: string, signal?: AbortSignal) =>
+    (await get<RawRepo[]>(seed, "/repos?show=pinned", signal)).map(parseRepo),
+  commits: (seed: string, rid: string, sha: string, page = 0, signal?: AbortSignal, perPage = 30) =>
+    get<RadCommit[]>(seed, `/repos/${enc(rid)}/commits?parent=${sha}&page=${page}&perPage=${perPage}`, signal),
+  commit: (seed: string, rid: string, sha: string, signal?: AbortSignal) =>
+    get<{ commit: RadCommit; diff: RadDiff }>(seed, `/repos/${enc(rid)}/commits/${sha}`, signal),
+  issues: (seed: string, rid: string, status: string, page = 0, signal?: AbortSignal, perPage = 30) =>
+    get<RadIssue[]>(seed, `/repos/${enc(rid)}/issues?status=${enc(status)}&page=${page}&perPage=${perPage}`, signal),
   issue: (seed: string, rid: string, id: string, signal?: AbortSignal) =>
     get<RadIssue>(seed, `/repos/${enc(rid)}/issues/${id}`, signal),
-  patches: (seed: string, rid: string, status: string, page = 0, signal?: AbortSignal) =>
-    get<RadPatch[]>(seed, `/repos/${enc(rid)}/patches?status=${enc(status)}&page=${page}&perPage=30`, signal),
+  patches: (seed: string, rid: string, status: string, page = 0, signal?: AbortSignal, perPage = 30) =>
+    get<RadPatch[]>(seed, `/repos/${enc(rid)}/patches?status=${enc(status)}&page=${page}&perPage=${perPage}`, signal),
   patch: (seed: string, rid: string, id: string, signal?: AbortSignal) =>
     get<RadPatch>(seed, `/repos/${enc(rid)}/patches/${id}`, signal),
   diff: async (seed: string, rid: string, base: string, oid: string, signal?: AbortSignal) =>
@@ -208,29 +221,43 @@ export const radicle = {
     `https://${seed}/raw/${enc(rid)}/${sha}/${pathOf(path)}`,
 };
 
-// Try another seed only for the anonymous landing page. A typed search,
-// selected host, repository or page number always stays on one seed.
-export async function exploreDirectory(
-  { seed, query, page }: { seed?: string; query: string; page: number },
-  signal: AbortSignal,
-) {
-  if (seed || query || page) {
-    const host = seed ?? DEFAULT_SEED;
-    const rows = query ? await radicle.search(host, query, signal) : await radicle.repos(host, page, signal);
-    return { seed: host, rows };
-  }
-  for (const host of SEEDS) {
+/** Runs a read on each seed in turn until one answers. For pages that do not name a seed. */
+export async function onSeed<T>(read: (seed: string, signal: AbortSignal) => Promise<T>, signal: AbortSignal) {
+  let missing = 0;
+  const seeds = seedOrder();
+  for (const seed of seeds) {
     signal.throwIfAborted();
     try {
-      const attempt = AbortSignal.any([signal, AbortSignal.timeout(3000)]);
-      const rows = await radicle.repos(host, 0, attempt);
+      const attempt = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
+      const value = await read(seed, attempt);
       attempt.throwIfAborted();
-      return { seed: host, rows };
-    } catch {
+      return { seed, value };
+    } catch (error) {
       signal.throwIfAborted();
+      if (error instanceof RadicleError && error.status === 404) missing++;
     }
   }
-  throw new RadicleError(0, "No public seed returned a repository list. Choose a seed or try again.");
+  throw missing === seeds.length
+    ? new RadicleError(404, "None of your seeds has this repository.")
+    : new RadicleError(0, "No Radicle seed answered. Choose a seed or try again.");
+}
+
+export type Directory = { seed?: string; query: string; page: number; view: "featured" | "active" };
+// Try another seed only for the anonymous landing page. A typed search,
+// selected host, repository or page number always stays on one seed.
+export async function exploreDirectory({ seed, query, page, view }: Directory, signal: AbortSignal) {
+  const read = async (host: string, signal: AbortSignal) =>
+    query
+      ? radicle.search(host, query, signal)
+      : view === "featured"
+        ? radicle.pinned(host, signal)
+        : radicle.repos(host, page, signal);
+  if (seed || query || page) {
+    const host = seed ?? seedOrder()[0];
+    return { seed: host, rows: await read(host, signal) };
+  }
+  const { seed: host, value: rows } = await onSeed(read, signal);
+  return { seed: host, rows };
 }
 
 /** A unified diff for the existing Diff view. */

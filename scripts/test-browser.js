@@ -292,7 +292,9 @@ async function publicProjects() {
   });
   await source.getByRole("link", { name: "Explore GitCommons" }).click();
   await source.waitForSelector(".file-list");
-  assert.deepEqual(transfers, []);
+  await source.locator(".rad-readme article").waitFor();
+  // The README arrives as a small range, never as the whole bundle.
+  assert.ok(transfers.every((status) => status === 206));
   await click(source, "README.md");
   await source.waitForSelector(".edit-start");
   await click(source, "Code");
