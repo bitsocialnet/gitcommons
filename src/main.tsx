@@ -31,7 +31,6 @@ import { parseRadRoute, radHref } from "./radicle/route.ts";
 import { DEFAULT_SEED, parseRadicleInput } from "./radicle/api.ts";
 import darkBrand from "../design/logo/gitcommons-logo-on-dark.svg";
 import brand from "../design/logo/gitcommons-logo-on-light.svg";
-import tree from "../design/logo/gitcommons-mark-on-dark.svg";
 import {
   examples,
   commitHref,
@@ -262,16 +261,10 @@ function Sidebar({
     <aside>
       {mirror && <Clone repo={repo} mirror={mirror} />}
       {mirror?.snapshot && config?.resolutions && <Feedback repo={repo} config={config} sha={sha} />}
-      <section>
+      {/* The Files tab and the commit count above already show a mirror's latest commit. */}
+      {!mirror && <section>
         <h2>
-          <GitCommitHorizontal size={19} />{" "}
-          {mirror?.replica
-            ? "Local head"
-            : mirror
-              ? "Mirror head"
-              : c?.cachedAt
-                ? "Last known commit"
-                : "Latest commit"}
+          <GitCommitHorizontal size={19} /> {c?.cachedAt ? "Last known commit" : "Latest commit"}
         </h2>
         {c ? (
           <>
@@ -305,7 +298,7 @@ function Sidebar({
           <Notice resource={commit} loading="Loading latest commit…" />
         )}
         {c && commit.error && <Notice resource={commit} />}
-      </section>
+      </section>}
       {(!mirror?.replica || config) && (
         <section>
           <h2>
@@ -387,7 +380,6 @@ function ProjectLayout({
     <main className="workspace">
       <header className="project-head">
         <div className="hero">
-          <img className="tree" alt="" src={tree} />
           <div className="hero-content">
             <a className="owner" href={mirror ? mirrorHref(repo) : "https://github.com/" + owner}>
               <FolderGit2 size={16} />

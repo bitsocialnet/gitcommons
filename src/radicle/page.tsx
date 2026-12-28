@@ -157,7 +157,6 @@ export function RadicleExplore({ seed: selected }: { seed?: string }) {
     <main className="workspace rad-explore">
       <header className="rad-explore-head">
         <div>
-          <p className="eyebrow">Radicle network</p>
           <h1>Browse Radicle repositories</h1>
           <p>
             Read code, issues and patches straight from Radicle seed nodes, then copy any repository
@@ -726,7 +725,7 @@ export function RadicleRepo({ route }: { route: RepoRoute }) {
   return (
     <main className="workspace">
       <header className="project-head">
-        <div className="hero rad-hero">
+        <div className="hero">
           <div className="hero-content">
             <a className="owner" href={radHref(seed)}>
               <Network size={16} /> Radicle

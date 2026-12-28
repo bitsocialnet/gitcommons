@@ -13,7 +13,7 @@ Create Git repositories in your browser, exchange branches with peers and review
 
 </div>
 
-![GitCommons showing peer-to-peer discussions from 5chan Feedback beside the repository's commit and project links](design/preview/discussions.png)
+![GitCommons showing peer-to-peer discussions from 5chan Feedback beside the repository's clone command and project links](design/preview/discussions.png)
 
 The likely architecture combines a Git-native peer-to-peer code layer with Bitsocial profiles, communities, discovery, reputation, funding and competing infrastructure services.
 

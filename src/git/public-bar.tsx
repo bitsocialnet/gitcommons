@@ -150,7 +150,7 @@ export function PublicBar({ snapshot }: { snapshot: NonNullable<Mirror["snapshot
         ) : (
           <>
             {(!saved || update) && (
-              <button className="primary" onClick={() => save(false)}>
+              <button className="subtle" onClick={() => save(false)}>
                 <Download size={15} /> {update ? "Update copy" : "Save offline"} ·{" "}
                 {size((update ? next : origin).size)}
               </button>

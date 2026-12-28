@@ -121,53 +121,34 @@ footer {
   border-radius: 13px;
   background: var(--paper);
 }
-.hero {
-  isolation: isolate;
-  position: relative;
-  overflow: hidden;
-  background: #195e40;
-  color: #fff;
-}
 .hero-content {
-  position: relative;
-  z-index: 1;
-  padding: 31px 38px 32px;
-  max-width: 83%;
+  padding: 20px 24px;
 }
 .owner {
   display: inline-flex;
   gap: 8px;
   align-items: center;
-  color: #dcf0df;
   font-size: 0.9rem;
 }
 .hero h1 {
-  font-size: clamp(2.5rem, 6vw, 4rem);
-  line-height: 1.08;
-  letter-spacing: -0.065em;
-  font-weight: 560;
-  margin: 6px 0 8px;
+  font-size: 2rem;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  font-weight: 600;
+  margin: 2px 0 6px;
   overflow-wrap: anywhere;
 }
 .hero p {
-  font-size: 1.05rem;
-  color: #e6f1e6;
+  max-width: 75ch;
+  color: var(--muted);
   overflow-wrap: anywhere;
-}
-.tree {
-  position: absolute;
-  width: 225px;
-  height: 225px;
-  right: 38px;
-  top: 50%;
-  transform: translateY(-50%) rotate(9deg);
-  opacity: 0.105;
 }
 .project-meta {
   display: flex;
   align-items: center;
   gap: 24px;
-  padding: 11px 36px;
+  padding: 10px 24px;
+  border-top: 1px solid var(--line);
   font-size: 0.82rem;
   color: var(--muted);
 }
@@ -354,9 +335,7 @@ aside h2 svg {
   margin-left: auto;
 }
 .address {
-  margin-top: 10px;
-  padding-left: 12px;
-  border-left: 2px solid var(--line);
+  margin-top: 6px;
   display: grid;
   gap: 3px;
 }
@@ -377,9 +356,7 @@ aside h2 svg {
 .notice button {
   text-decoration: underline;
 }
-.hero .notice,
-.hero .notice button {
-  color: white;
+.hero .notice {
   padding-left: 0;
 }
 aside .notice {
@@ -573,12 +550,10 @@ dialog h3 {
     margin-top: 17px;
   }
   .hero-content {
-    padding: 24px;
-    max-width: 88%;
+    padding: 16px;
   }
-  .tree {
-    width: 155px;
-    right: -14px;
+  .hero h1 {
+    font-size: 1.7rem;
   }
   .project-meta {
     gap: 10px;
@@ -679,6 +654,17 @@ dialog h3 {
   color: var(--muted);
   overflow-wrap: anywhere;
   padding-block: 9px;
+}
+.revision-subject {
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.revision-by {
+  flex-shrink: 0;
+  margin-left: auto;
 }
 .revision .latest-link,
 .blob-meta a {
@@ -935,8 +921,8 @@ aside {
   padding: 12px 14px;
   margin: 18px 0;
   background: var(--wash);
-  border-left: 3px solid var(--green);
-  border-radius: 4px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
 }
 .resolution strong a {
   text-decoration: underline;
@@ -981,9 +967,22 @@ aside {
 }
 @media (max-width: 560px) {
   .tabs {
-    gap: 8px;
+    gap: 14px;
     justify-content: space-between;
-    padding-inline: 12px;
+    padding-inline: 16px;
+    scrollbar-width: none;
+  }
+  .revision:has(.revision-subject) {
+    flex-wrap: wrap;
+    gap: 2px 12px;
+  }
+  .revision-subject {
+    flex: 1 1 70%;
+    white-space: normal;
+  }
+  .revision-by {
+    flex-basis: 100%;
+    margin-left: 27px;
   }
   .tabs a {
     font-size: 0.79rem;
@@ -991,14 +990,6 @@ aside {
   }
   .tabs a svg {
     display: none;
-  }
-  .tabs:has(a:nth-child(5)) {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    row-gap: 0;
-  }
-  .tabs:has(a:nth-child(5)) a {
-    justify-content: center;
   }
   .example {
     flex-wrap: wrap;
@@ -1271,7 +1262,7 @@ textarea {
 }
 .intro h1 {
   font-size: clamp(48px, 5.3vw, 76px);
-  letter-spacing: -0.074em;
+  letter-spacing: -0.04em;
   line-height: 1.01;
   font-weight: 625;
 }
@@ -1304,7 +1295,7 @@ textarea {
 .directory-head h2,
 .portable h2 {
   font-size: 1.85rem;
-  letter-spacing: -0.055em;
+  letter-spacing: -0.04em;
 }
 .directory-head button {
   font-size: 0.94rem;
@@ -1339,18 +1330,15 @@ textarea {
   gap: 8px 16px;
   font-size: 0.9rem;
 }
-.repo-links small {
-  color: var(--muted);
-}
 .directory li > p {
   overflow-wrap: anywhere;
 }
-.repo-links a {
-  display: flex;
+.directory li > p small {
+  display: block;
+  margin-top: 2px;
 }
-.repo-links code {
+.directory li > p code {
   color: var(--muted);
-  font-size: 0.81rem;
 }
 .directory p,
 .portable p {
@@ -1463,9 +1451,6 @@ textarea {
     gap: 15px;
     margin-top: 7px;
   }
-  .repo-links a:last-child {
-    margin-left: auto;
-  }
   .portable {
     align-items: start;
     flex-direction: column;
@@ -1513,7 +1498,7 @@ textarea {
 }
 .peer-page h1 {
   font-size: clamp(1.8rem, 4vw, 2.45rem);
-  letter-spacing: -0.06em;
+  letter-spacing: -0.04em;
   line-height: 1.1;
 }
 .peer-page p,
@@ -1522,7 +1507,8 @@ textarea {
 }
 .peer-page [role="alert"],
 .proposal [role="alert"] {
-  border-left: 3px solid #e29447;
+  border: 1px solid #e29447;
+  border-radius: 7px;
   padding: 8px 12px;
   background: var(--wash);
   color: inherit;
@@ -1656,23 +1642,7 @@ textarea {
 .public-bar {
   margin-top: 18px;
 }
-.workspace:has(.public-bar) .hero-content {
-  padding: 19px clamp(18px, 3vw, 34px) 21px;
-}
-.workspace:has(.public-bar) .hero h1 {
-  font-size: clamp(2.1rem, 4vw, 2.75rem);
-  margin: 3px 0 6px;
-}
-.workspace:has(.public-bar) .hero p {
-  font-size: .96rem;
-}
-.workspace:has(.public-bar) .tree {
-  width: 165px;
-}
 @media (max-width: 640px) {
-  .workspace:has(.public-bar) .hero-content {
-    max-width: 100%;
-  }
   .directory-head h2 {
     width: 100%;
   }
@@ -1792,7 +1762,7 @@ textarea {
   text-decoration: underline;
 }
 .l-section {
-  padding: clamp(72px, 9vw, 128px) 0;
+  padding: clamp(72px, 7vw, 96px) 0;
   border-top: 1px solid var(--line);
   scroll-margin: 0;
 }
@@ -1803,7 +1773,7 @@ textarea {
 .l-section h2 {
   font-size: clamp(2rem, 3.7vw, 3.05rem);
   font-weight: 625;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.04em;
   line-height: 1.07;
   max-width: 21ch;
   text-wrap: balance;
@@ -1936,7 +1906,7 @@ textarea {
 .half h3 {
   font-size: clamp(1.7rem, 2.5vw, 2.15rem);
   font-weight: 640;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.04em;
   line-height: 1.1;
 }
 .half-role {
@@ -2578,7 +2548,8 @@ dialog.sign-in {
 }
 .sign-in [role="alert"] {
   margin: 0;
-  border-left: 3px solid #e29447;
+  border: 1px solid #e29447;
+  border-radius: 7px;
   padding: 8px 12px;
   background: var(--wash);
 }
@@ -2687,21 +2658,13 @@ dialog.sign-in {
 .rad-explore-head h1 {
   margin: 0 0 8px;
   font-size: clamp(1.8rem, 4vw, 2.6rem);
-  letter-spacing: -0.05em;
+  letter-spacing: -0.04em;
   line-height: 1.05;
 }
 .rad-explore-head p {
   margin: 0;
   max-width: 62ch;
   color: var(--muted);
-}
-.rad-explore-head .eyebrow {
-  margin-bottom: 8px;
-  color: var(--green);
-  font-size: 0.8rem;
-  font-weight: 650;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 .seed-picker {
   display: inline-flex;
@@ -2773,9 +2736,6 @@ dialog.sign-in {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-}
-.rad-hero {
-  background: linear-gradient(120deg, #173d33, #195e40 60%, #2b6b4b);
 }
 .tab-count {
   margin-left: 2px;
@@ -2865,7 +2825,8 @@ dialog.sign-in {
 }
 .rad-copy [role="alert"] {
   margin: 0;
-  border-left: 3px solid #e29447;
+  border: 1px solid #e29447;
+  border-radius: 7px;
   padding: 8px 12px;
   background: var(--wash);
 }

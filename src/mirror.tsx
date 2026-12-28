@@ -99,7 +99,7 @@ export function DownloadGit({
         ? blobUrl(repo, oid)
         : mirrorBase(repo) + head + ".bundle";
   return (
-    <a className={oid ? "code-link" : "primary"} href={href || undefined} download={name}>
+    <a className={oid ? "code-link" : "subtle"} href={href || undefined} download={name}>
       {children}
     </a>
   );
@@ -163,9 +163,10 @@ function Files({
   repo,
   path,
   sha,
-  head,
+  latest,
   community,
-}: FileProps & { head: string; community?: string }) {
+}: FileProps & { latest: Mirror["head"]; community?: string }) {
+  const current = sha === latest.sha;
   const result = useResource(loadFiles, JSON.stringify([repo, sha, path]));
   return (
     <>
@@ -178,13 +179,27 @@ function Files({
       </div>
       <div className="revision">
         <GitCommitHorizontal size={15} />
-        <span>
-          {sha === head ? (replicas.has(repo) ? "Local head" : "Mirror head") : "Historical commit"}
-        </span>
-        <a title={sha} href={commitHref(repo, sha)}>
-          <code>{sha.slice(0, 8)}</code>
-        </a>
-        {sha !== head && (
+        {current && !path ? (
+          <>
+            <a className="revision-subject" title={latest.subject} href={commitHref(repo, sha)}>
+              {latest.subject || "Untitled commit"}
+            </a>
+            <span className="revision-by">
+              {latest.author} ·{" "}
+              <time dateTime={latest.date}>
+                {new Date(latest.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+              </time>
+            </span>
+          </>
+        ) : (
+          <>
+            <span>{current ? "Latest commit" : "Historical commit"}</span>
+            <a title={sha} href={commitHref(repo, sha)}>
+              <code>{sha.slice(0, 8)}</code>
+            </a>
+          </>
+        )}
+        {!current && (
           <a className="latest-link" href={mirrorHref(repo, "files")}>
             Latest files
           </a>
@@ -348,6 +363,6 @@ export function MirrorBrowser({
       sha={sha}
     />
   ) : (
-    <Files community={community} repo={repo} path={route.path || ""} sha={sha} head={head} />
+    <Files community={community} repo={repo} path={route.path || ""} sha={sha} latest={project.data.head} />
   );
 }
