@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useAccount } from "@bitsocial/bitsocial-react-hooks";
 import { ChevronDown, KeyRound, LogOut, UserRound, X } from "lucide-react";
-import { discoverAccountService, getForgeAccountErrorCode } from "./bsip26.ts";
+import { discoverAccountService, getForgeAccountErrorCode } from "@bitsocial/account-client";
 import { services } from "../services.ts";
 import { closeSignIn, openSignIn, rememberSession, type SignInMode } from "./entry.tsx";
 import { isSignedInAccount, readForgeHosting } from "./forge.ts";

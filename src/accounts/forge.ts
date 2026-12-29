@@ -1,5 +1,5 @@
 import type PKC from "@pkcprotocol/pkc-js";
-import type { AccountService } from "./bsip26.ts";
+import type { AccountService } from "@bitsocial/account-client";
 import { normalizeForgeRpcUrl } from "./host.ts";
 export * from "./host.ts";
 

@@ -15,7 +15,7 @@ import {
   normalizeBareKey,
   normalizeEmail,
   type AccountService,
-} from "./bsip26.ts";
+} from "@bitsocial/account-client";
 import {
   connectToForge,
   destroyForgeClient,
