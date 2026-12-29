@@ -1,8 +1,6 @@
-/**
- * The default account host. On by default. VITE_FORGE_RPC_URL names another host, or "off" disables
- * accounts. Kept apart from forge.ts so that pages without an account never load the P2P client.
- */
-export const DEFAULT_FORGE_RPC_URL = "wss://rpc.bitsocialforge.com";
+import { DEFAULT_ACCOUNT_SERVICE } from "@bitsocial/account-client";
+
+// Kept apart from forge.ts so that pages without an account never load the P2P client.
 
 const isLoopback = (hostname: string) =>
   hostname === "localhost" || hostname === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(hostname);
@@ -21,12 +19,15 @@ export const normalizeForgeRpcUrl = (value: string) => {
   return url.origin;
 };
 
-/** The default account host's RPC URL, or undefined when accounts are switched off or misconfigured. */
+/**
+ * The default account host's RPC URL. VITE_FORGE_RPC_URL names another host. It is undefined when that is "off"
+ * or misconfigured.
+ */
 export const getForgeRpcUrl = (): string | undefined => {
   const configured = (import.meta.env?.VITE_FORGE_RPC_URL as string | undefined)?.trim();
   if (configured === "off") return undefined;
   try {
-    return normalizeForgeRpcUrl(configured || DEFAULT_FORGE_RPC_URL);
+    return normalizeForgeRpcUrl(configured || DEFAULT_ACCOUNT_SERVICE);
   } catch {
     return undefined;
   }

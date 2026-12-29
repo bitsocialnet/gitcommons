@@ -9,7 +9,7 @@ import {
   logOutOnForge,
   normalizeEmail,
   normalizePassword,
-} from "../src/accounts/bsip26.ts";
+} from "@bitsocial/account-client";
 import {
   destroyForgeClient,
   getForgeRpcUrl,

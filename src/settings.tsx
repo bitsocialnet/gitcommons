@@ -3,7 +3,7 @@ import { Moon, Sun, Settings2, X } from "lucide-react";
 import { later } from "./later.tsx";
 import { parseTrackers, publicHost, saveServices, services } from "./services.ts";
 import { accountsAvailable } from "./accounts/entry.tsx";
-import { DEFAULT_FORGE_RPC_URL } from "./accounts/host.ts";
+import { DEFAULT_ACCOUNT_SERVICE } from "@bitsocial/account-client";
 import { currentSeed, SEEDS } from "./radicle/api.ts";
 import { hostOrigin } from "./git/host.ts";
 import { defaultHost } from "./git/use-host.ts";
@@ -178,7 +178,7 @@ function Providers() {
             id="service-accounts"
             name="accounts"
             defaultValue={saved.accounts}
-            placeholder={new URL(DEFAULT_FORGE_RPC_URL).host}
+            placeholder={new URL(DEFAULT_ACCOUNT_SERVICE).host}
             autoCapitalize="off"
             spellCheck={false}
             aria-describedby="service-accounts-note"
