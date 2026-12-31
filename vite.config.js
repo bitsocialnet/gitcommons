@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { defineConfig } from "vite";
-import { nodePolyfills } from "vite-plugin-node-polyfills";
 import { SHARE_IMAGE, llmsTxt, robotsTxt, sitemapXml } from "./scripts/seo.js";
 import { maintainerKeys } from "./scripts/pilots.js";
+
+// Inject only where used, so browser dependencies get Buffer and process without replacing globals.
+const inject = { Buffer: ["buffer", "Buffer"], process: "process" };
 
 /** Lazy screens that need the Bitsocial network. */
 const ONLINE = /\/src\/(?:peers|composer|stats|accounts\/(?:sign-in|profile)|components\/bug-report-modal)\.tsx$/;
@@ -123,13 +125,22 @@ export default defineConfig(({ command, isPreview }) => ({
           this.emitFile({ type: "asset", fileName, source });
       },
     },
-    nodePolyfills({
-      protocolImports: true,
-      include: ["crypto", "stream", "util", "buffer", "events", "process"],
-    }),
   ],
-  resolve: { alias: { "node-fetch": "isomorphic-fetch" } },
+  optimizeDeps: { rolldownOptions: { transform: { inject } } },
+  resolve: {
+    alias: {
+      "node-fetch": "isomorphic-fetch",
+      assert: "assert",
+      buffer: "buffer",
+      events: "events",
+      process: "process",
+      stream: "stream-browserify",
+      "node:stream": "stream-browserify",
+      util: "util/",
+    },
+  },
   define: {
+    global: "globalThis",
     __MAINTAINERS__: JSON.stringify(maintainerKeys()),
     __MIRRORS__: "[]",
     __PUBLIC_PROJECTS__: existsSync(".public-projects/catalog.json")
@@ -137,5 +148,5 @@ export default defineConfig(({ command, isPreview }) => ({
       : "{}",
     __dirname: '""',
   },
-  build: { target: "esnext" },
+  build: { target: "esnext", rolldownOptions: { transform: { inject } } },
 }));
