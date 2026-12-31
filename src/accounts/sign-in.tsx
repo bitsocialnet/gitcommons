@@ -5,6 +5,7 @@ import { discoverAccountService, getForgeAccountErrorCode } from "@bitsocial/acc
 import { services } from "../services.ts";
 import { closeSignIn, openSignIn, rememberSession, type SignInMode } from "./entry.tsx";
 import { isSignedInAccount, readForgeHosting } from "./forge.ts";
+import { accountMessage, PASSWORD_MIN_LENGTH } from "./messages.ts";
 import {
   defaultAccountHost,
   downloadAccountKey,
@@ -15,40 +16,12 @@ import {
   type SignUpResult,
 } from "./session.ts";
 
-const PASSWORD_MIN_LENGTH = 8;
 const DISPLAY_NAME_MAX_LENGTH = 30;
 
 function messageFor(cause: unknown, password: string) {
   if (cause instanceof KeyConflict)
     return "This email is linked to a different key. Back up your previous key before continuing.";
-  const code = getForgeAccountErrorCode(cause);
-  switch (code) {
-    case "invalid_code":
-    case "invalid_mfa":
-      return "Invalid code. Try again.";
-    case "email_unverified":
-      return "Sign-up is incomplete. Sign up again with the same key to get a new verification code.";
-    case "invalid_login":
-      return "Incorrect email or password.";
-    case "email_taken":
-      return "This email already has an account. Log in instead.";
-    case "invalid_email":
-      return "Enter a valid email address.";
-    case "invalid_password":
-      return [...password].length < PASSWORD_MIN_LENGTH
-        ? `Use at least ${PASSWORD_MIN_LENGTH} characters.`
-        : "This password contains unsupported characters.";
-    case "invalid_service":
-      return "That account service did not answer like a Bitsocial account service.";
-    case "antispam_failed":
-      return "Cloudflare's bot check could not verify this browser. Try again, check this device's date and time, or try without a VPN or browser extensions.";
-    case "rate_limited":
-      return "Too many attempts. Wait a few minutes and try again.";
-    case "request_failed":
-      return "The account service could not be reached. Try again later.";
-    default:
-      return "Request failed · " + code.replaceAll("_", " ");
-  }
+  return accountMessage(cause, password);
 }
 
 export function SignInDialog({ mode }: { mode: SignInMode }) {
@@ -167,7 +140,7 @@ export function SignInDialog({ mode }: { mode: SignInMode }) {
       {profileFailed ? (
         <div className="sign-in-done">
           <p>
-            Your account is ready, but the profile could not be created yet: {profileFailed}. You can
+            Your account is ready, but the profile could not be created yet: {profileFailed.replace(/\.$/, "")}. You can
             already post. Open your profile later to try again.
           </p>
           <button className="primary" onClick={closeSignIn}>
