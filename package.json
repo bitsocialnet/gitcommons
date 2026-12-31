@@ -54,12 +54,21 @@
     "typescript": "7.0.2",
     "vite": "8.3.7",
     "vite-plugin-node-polyfills": "0.28.0",
-    "ws": "8.21.0",
+    "ws": "8.23.4",
     "yazl": "3.3.1",
     "zod": "4.6.7"
   },
   "resolutions": {
     "@pkcprotocol/pkc-js": "0.0.198",
-    "@bitsocial/bitsocial-react-hooks": "0.9.1"
+    "@bitsocial/bitsocial-react-hooks": "0.9.1",
+    "css-what@npm:^6.1.0": "8.1.0",
+    "node-forge@npm:1.4.4": "1.7.0",
+    "parse5@npm:^7.0.0": "8.1.1",
+    "parse5@npm:^7.3.0": "8.1.1",
+    "probe-image-size@npm:7.4.0": "7.5.0",
+    "protobufjs@npm:^6.10.2": "7.6.6",
+    "protobufjs@npm:^6.11.2": "7.6.6",
+    "ws@npm:8.18.0": "8.23.4",
+    "ws@npm:8.23.1": "8.23.4"
   }
 }

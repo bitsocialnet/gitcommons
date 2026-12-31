@@ -2,7 +2,7 @@
 // No publisher page is open while they do. Runs as part of test-browser.js.
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { delimiter, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
@@ -97,7 +97,12 @@ export async function hostTests({ browser, client, click, url, dir, local, proce
   }
 
   const reader = await visitor(hostRoute(target));
-  await fetchFrom(reader, target, first);
+  // Both the account and Git workers build as worker-*.js. Reuse the one
+  // that verifies the first download instead of guessing from the filename.
+  const [gitWorker] = await Promise.all([
+    reader.waitForEvent("worker"),
+    fetchFrom(reader, target, first),
+  ]);
   await click(reader, "README.md");
   await reader.locator("article").filter({ hasText: "Pushed from the command line." }).waitFor();
 
@@ -140,19 +145,25 @@ export async function hostTests({ browser, client, click, url, dir, local, proce
     const origin = await readBranch(target);
     const { bundle } = await readHosted(target, origin);
     const commits = await offline.evaluate(
-      ({ file, origin, bytes }) =>
-        new Promise((resolve, reject) => {
-          const worker = new Worker("/assets/" + file, { type: "module" });
+      ({ workerUrl, origin, bytes }) => {
+        const worker = new Worker(workerUrl, { type: "module" });
+        let timer;
+        return new Promise((resolve, reject) => {
+          timer = setTimeout(() => reject(new Error("Git snapshot worker timed out")), 15000);
           worker.onerror = () => reject(new Error("The worker did not start."));
           worker.onmessage = ({ data }) => {
-            if (data.error) reject(new Error(data.error));
-            if (data.project) resolve(data.project.snapshot.count);
+            if (data?.error) reject(new Error(data.error));
+            if (data?.project) resolve(data.project.snapshot.count);
           };
           const bundle = new Blob([new Uint8Array(bytes)]);
           worker.postMessage({ repo: origin.repo, snapshot: origin, bundle });
-        }),
+        }).finally(() => {
+          clearTimeout(timer);
+          worker.terminate();
+        });
+      },
       {
-        file: (await readdir("dist/assets")).find((name) => /^worker-.*\.js$/.test(name)),
+        workerUrl: gitWorker.url(),
         origin,
         bytes: [...new Uint8Array(await bundle.arrayBuffer())],
       },
