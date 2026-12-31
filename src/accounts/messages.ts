@@ -2,11 +2,15 @@ import { getForgeAccountErrorCode } from "@bitsocial/account-client";
 
 export const PASSWORD_MIN_LENGTH = 8;
 
+/** Whether these seconds make a date. A service can send any number, and one that is too high is "Invalid Date". */
+export const isTimestamp = (seconds: unknown): seconds is number =>
+  typeof seconds === "number" && seconds > 0 && !Number.isNaN(new Date(seconds * 1000).getTime());
+
 // The day a refused connection has room for a new account again. It is a midnight in UTC, so the local
 // day after the word "after" is never too early.
 function retryDay(cause: unknown) {
   const retryAt = cause instanceof Error && "retryAt" in cause ? cause.retryAt : undefined;
-  return typeof retryAt === "number"
+  return isTimestamp(retryAt)
     ? new Date(retryAt * 1000).toLocaleDateString(undefined, { dateStyle: "long" })
     : undefined;
 }

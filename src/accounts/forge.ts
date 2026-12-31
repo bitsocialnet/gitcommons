@@ -1,6 +1,7 @@
 import type PKC from "@pkcprotocol/pkc-js";
 import type { AccountService } from "@bitsocial/account-client";
 import { normalizeForgeRpcUrl } from "./host.ts";
+import { isTimestamp } from "./messages.ts";
 export * from "./host.ts";
 
 /**
@@ -149,7 +150,7 @@ export const toError = (error: unknown) => {
   const { reason, limit, retryAt }: Record<string, unknown> =
     error && typeof error === "object" && "data" in error ? Object(error.data) : {};
   // Forge RPC gives out a limited number of free communities a day, and a profile is one.
-  if (limit === "newFreeCommunitiesPerDay" && typeof retryAt === "number") {
+  if (limit === "newFreeCommunitiesPerDay" && isTimestamp(retryAt)) {
     const time = new Date(retryAt * 1000).toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" });
     return new Error(`The daily limit of new free profiles has been reached. Try again after ${time}.`);
   }

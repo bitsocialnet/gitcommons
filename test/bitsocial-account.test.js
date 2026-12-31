@@ -171,6 +171,8 @@ test("says why the service refused a new account, with the day the connection ha
     ],
     [429, { error: "address_limit", retryAt }, limit + "after " + day + "."],
     [429, { error: "address_limit" }, limit + "later."],
+    // One second more than a date can hold.
+    [429, { error: "address_limit", retryAt: 8_640_000_000_001 }, limit + "later."],
   ];
   for (const [status, body, text] of refusals) {
     serve([{ challenge: "one", expiresAt: Date.now() + 60_000 }], [{ ...body, message: "private" }, status]);
@@ -193,4 +195,6 @@ test("says when the host has room for free profiles again, and passes on any oth
     "The daily limit of new free profiles has been reached. Try again after " + time + ".",
   );
   assert.equal(toError(refused({ reason: "The host is full.", limit: "maxHostedCommunities" })).message, "The host is full.");
+  const never = { reason: "The host is full.", limit: "newFreeCommunitiesPerDay", retryAt: 8_640_000_000_001 };
+  assert.equal(toError(refused(never)).message, "The host is full.");
 });
