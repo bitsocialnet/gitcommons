@@ -6,7 +6,7 @@ Give an open source project a public home that its users can copy, improve and k
 
 As of 2026-12-28, the parts that work well are reading a real project quickly, sending a signed patch without an account, reviewing it, and keeping a verified copy. The app also reads any repository on public Radicle seeds.
 
-It is ready for a quiet release and not for an announcement. A project cannot push to it with Git, nothing stays online by itself, and no maintainer is set up to answer patches on the public projects. [Launching GitCommons](launch.md) explains what has to change first and answers the questions people will ask. [Discovery and providers](discovery-and-providers.md) covers stars, follows, feeds, CI and why directories and passes are not needed yet.
+It is ready for a quiet release and not for an announcement. The [repository host](git-host.md) accepts pushes on localhost. There is no public host yet, and no maintainer is set up to answer patches on the public projects. [Launching GitCommons](launch.md) explains what has to change first and answers the questions people will ask. [Discovery and providers](discovery-and-providers.md) covers stars, follows, feeds, CI and why directories and passes are not needed yet.
 
 ## What to test first
 
@@ -26,15 +26,45 @@ Look for a repeated exchange between independent people. A successful demo prove
 | 1 | Host GitCommons on GitCommons | A fresh browser can open the project without an invite, inspect real files, history and diffs, keep a verified copy offline, share it and see actual peer connections. A seeder can serve it after the original browser closes. | Done |
 | 2 | Mirror existing projects | Start with GitCommons, 5chan and Seedit. Refresh the default branch from the public upstream without a migration. Show the revision, source and freshness. Keep the last usable copy through outages. | Done. Refreshes when the site is built |
 | 3 | Close the contribution loop | A person can send a reviewable patch from a browser. A second person can verify the base, review, request changes or accept it, and see the result in Git. Support live issues and discussions. Link a resolved request to its implementation and release. | Patches and reviews done. Needs a real maintainer on each pilot, and issues |
-| 4 | Accept `git push` | A maintainer adds a remote and pushes. The project stays online after every tab closes. `git clone` works for anyone. Anyone can run the host, and it never holds a publishing key. | Localhost prototype, with branches and tags. No public host yet, which blocks an announcement |
-| 5 | Give people a reason to return | Follow the activity of starred projects. Add a maintainer inbox and notifications for relevant replies, reviews, merges and releases. Avoid requiring another inbox to check manually. | Private stars, a feed and an inbox done |
-| 6 | Make contributions discoverable | Build on the Bitsocial account beta. Show projects, contributions, public stars, follows and activity on portable developer profiles. | Waits for account sign-up and a shared follow format |
-| 7 | Help projects find users | Add search, topics, project discovery and trending based on meaningful activity, from providers people choose. | Explore and Radicle search done |
-| 8 | Run checks and fund useful work | Competing CI runners, [funded issues and agent bounties](../funded-issues.md) and sponsorship once review and acceptance are dependable. | Planned |
+| 4 | [Public Git hosting](git-host.md#before-a-public-host) | A maintainer adds a remote and runs `git push`. The project stays online after every tab closes. `git clone` works for anyone. Anyone can run the host, and it never holds a publishing key. | Localhost prototype, with branches and tags. No public host yet, which blocks an announcement |
+| 5 | [GitCommons CLI](#gitcommons-cli) for developers and coding agents | From a checkout, an agent can preview and submit a signed patch, follow the review and verify the resulting Git commit without a browser or prompts. | Planned immediately after public Git hosting |
+| 6 | Give people a reason to return | Follow the activity of starred projects. Add a maintainer inbox and notifications for relevant replies, reviews, merges and releases. Avoid requiring another inbox to check manually. | Private stars, a feed and an inbox done |
+| 7 | Make contributions discoverable | Build on the Bitsocial account beta. Show projects, contributions, public stars, follows and activity on portable developer profiles. | Waits for account sign-up and a shared follow format |
+| 8 | Help projects find users | Add search, topics, project discovery and trending based on meaningful activity, from providers people choose. | Explore and Radicle search done |
+| 9 | Run checks and fund useful work | Competing CI runners, [funded issues and agent bounties](../funded-issues.md) and sponsorship once review and acceptance are dependable. | Planned |
 
-Priorities 1 to 5 need no company to run anything except a default repository host. Search, trending, totals and CI need always-on services, so they come later and always as a [choice of provider](discovery-and-providers.md#the-rule-for-every-service).
+Priorities 1 to 6 need no company to run anything except a default repository host. Search, trending, totals and CI need always-on services, so they come later and always as a [choice of provider](discovery-and-providers.md#the-rule-for-every-service).
 
 Keep Git portable throughout. Make the trust source visible, protect local copies and publisher keys, and keep peer participation explicit. Never imply that one saved copy guarantees availability or that a mirror includes every branch, issue or release artifact.
+
+## GitCommons CLI
+
+Ship `gitcommons` as the main command, installable without a source checkout. Offer `gc` as an opt-in shell alias. Scripts and examples use `gitcommons`. Git and the [remote helper](git-host.md#1-authorizing-a-push) still handle clone, fetch and push.
+
+### First CLI release
+
+Test a one-file fix with a coding agent, a maintainer in the browser and a [patch inbox peer](patch-inbox.md#keep-the-inbox-reachable). Replay it in CI without a terminal, parsing only JSON.
+
+1. Check the publisher with `gitcommons repo view`. Preview the diff, destination, base commit and signer with `gitcommons patch create --dry-run --json`. Dry runs work offline without writing, signing or sending anything.
+2. Submit the approved patch. Interrupt and retry after the local save. Expect one submission with the same ID. Report [local storage, peer acknowledgements and signed reviews](patch-inbox.md#read-delivery-status) separately.
+3. Read a change request with `gitcommons patch view` and submit a linked revision. After acceptance, verify the signed decision, commit diff and `GitCommons-Patch` trailer.
+4. Reverse the roles. A separately authorized agent reviews a browser submission using `gitcommons inbox list` and `gitcommons patch accept`. If the branch tip changes after review, acceptance must fail without creating a commit.
+
+Follow with repository creation, forking and seeding. Add issue commands when GitCommons supports native issues.
+
+### Requirements for every command
+
+- **Automation.** Accept JSON on stdin when requested. With `--json`, write one versioned result or error to stdout and diagnostics to stderr. Never prompt or open an editor, pager or browser in this mode. On failure, exit nonzero and return a stable error code and a flag indicating whether a retry is safe. Set network timeouts, paginate lists and return diffs on request.
+- **Type safety.** Derive static types, runtime checks and `--help --json` schemas from the same definitions for inputs, results and errors. Reject invalid arguments and unverified peer data before acting. Test types and backward compatibility in CI.
+- **Permissions.** Default to read-only access. Keep keys outside the agent's reach in a signer that enforces permissions per repository and action. Bind approval to the exact change, destination, branch tip and signer. Treat patch text as data. Keep secrets out of arguments, output and logs.
+
+### Performance targets
+
+Start with strict TypeScript, bundled to reuse [host](../src/git/host.ts) and [inbox](../src/inbox/messages.ts) checks with less startup overhead. Load networking on demand. Compare Rust on the same workload if profiling identifies a runtime bottleneck.
+
+Time 100 fresh processes from launch to exit on a documented reference machine. Aim for 95% to finish within 60 ms for `--help` and 100 ms for `inbox list --json` returning 20 of 50 local patches. Track peak memory and peer wait separately.
+
+The existing inbox code (`39df0d0`) read and verified 50 small signed patches from disk and printed 20 summaries in 103–119 ms from source and 60–80 ms bundled. These are 95th percentiles from two runs of 100 processes per build on an arm64 Mac with Node 24.24.0 and warm filesystem caches. The CLI itself is still planned.
 
 ## First review checkpoint
 
