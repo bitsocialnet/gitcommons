@@ -25,7 +25,7 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
-    "@bitsocial/account-client": "0.1.0",
+    "@bitsocial/account-client": "0.1.1",
     "@bitsocial/bitsocial-react-hooks": "0.9.1",
     "@noble/hashes": "2.0.1",
     "@pkcprotocol/pkc-js": "0.0.198",
