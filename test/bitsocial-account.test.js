@@ -18,7 +18,9 @@ import {
   normalizeForgeRpcUrl,
   readForgeHosting,
   signWithAccountKey,
+  toError,
 } from "../src/accounts/forge.ts";
+import { accountMessage } from "../src/accounts/messages.ts";
 import vectors from "../src/accounts/bsip26-vectors.json" with { type: "json" };
 
 // The official BSIP-26 vectors are what make one account work in Seedit and GitCommons alike.
@@ -150,4 +152,45 @@ test("reports a failed bot check as antispam_failed, not as an unreachable servi
   const failed = Object.assign(new Error("Turnstile token expired"), { code: "antispam_failed" });
   assert.equal(getForgeAccountErrorCode(failed), "antispam_failed");
   assert.equal(getForgeAccountErrorCode(new Error("Turnstile token expired")), "request_failed");
+});
+
+test("says why the service refused a new account, with the day the connection has room again", async () => {
+  const retryAt = Date.UTC(2027, 0, 15, 12) / 1000;
+  const day = new Date(retryAt * 1000).toLocaleDateString(undefined, { dateStyle: "long" });
+  const limit = "This connection has reached its limit of new accounts. Log in to an account you have, or try again ";
+  const refusals = [
+    [
+      403,
+      { error: "connection_restricted", connectionType: "vpn" },
+      "New accounts cannot be created over a VPN, proxy, iCloud Private Relay or datacenter connection. Turn it off and try again; after that you can log in from any connection.",
+    ],
+    [
+      503,
+      { error: "connection_check_unavailable" },
+      "The connection check is not available right now. Try again in a few minutes.",
+    ],
+    [429, { error: "address_limit", retryAt }, limit + "after " + day + "."],
+    [429, { error: "address_limit" }, limit + "later."],
+  ];
+  for (const [status, body, text] of refusals) {
+    serve([{ challenge: "one", expiresAt: Date.now() + 60_000 }], [{ ...body, message: "private" }, status]);
+    const error = await signUpOnForge({
+      service,
+      email: first.emailInput,
+      password: first.passwordInput,
+      accountPrivateKey: first.accountPrivateKey,
+    }).catch((cause) => cause);
+    assert.equal(accountMessage(error, first.passwordInput), text);
+  }
+});
+
+test("says when the host has room for free profiles again, and passes on any other reason", () => {
+  const retryAt = Date.UTC(2027, 0, 15, 12) / 1000;
+  const time = new Date(retryAt * 1000).toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" });
+  const refused = (data) => Object.assign(new Error("Conflict"), { code: -32004, data });
+  assert.equal(
+    toError(refused({ reason: "private", limit: "newFreeCommunitiesPerDay", retryAt })).message,
+    "The daily limit of new free profiles has been reached. Try again after " + time + ".",
+  );
+  assert.equal(toError(refused({ reason: "The host is full.", limit: "maxHostedCommunities" })).message, "The host is full.");
 });

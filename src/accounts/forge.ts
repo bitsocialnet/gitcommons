@@ -144,12 +144,15 @@ export const connectToForge = async (forgeRpcUrl: string, authKey: string) => {
   }
 };
 
-/** pkc-js rejects RPC calls with a JSON-RPC error object; the cause is in `data.reason`. */
+/** pkc-js rejects RPC calls with a JSON-RPC error object; the cause is in `data`. */
 export const toError = (error: unknown) => {
-  const reason: unknown =
-    error && typeof error === "object" && "data" in error
-      ? Reflect.get(Object(error.data), "reason")
-      : undefined;
+  const { reason, limit, retryAt }: Record<string, unknown> =
+    error && typeof error === "object" && "data" in error ? Object(error.data) : {};
+  // Forge RPC gives out a limited number of free communities a day, and a profile is one.
+  if (limit === "newFreeCommunitiesPerDay" && typeof retryAt === "number") {
+    const time = new Date(retryAt * 1000).toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" });
+    return new Error(`The daily limit of new free profiles has been reached. Try again after ${time}.`);
+  }
   if (typeof reason === "string" && reason) return new Error(reason);
   if (error instanceof Error) return error;
   const message =
