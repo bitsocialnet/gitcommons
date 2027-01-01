@@ -66,6 +66,8 @@
     "@pkcprotocol/pkc-js": "0.0.198",
     "@bitsocial/bitsocial-react-hooks": "0.13.1",
     "css-what@npm:^6.1.0": "8.1.0",
+    "domutils@npm:^3.0.1": "patch:domutils@npm%3A4.1.2#./patches/domutils-4.1.2.patch",
+    "domutils@npm:^3.2.2": "patch:domutils@npm%3A4.1.2#./patches/domutils-4.1.2.patch",
     "node-forge@npm:1.4.4": "1.7.0",
     "parse5@npm:^7.0.0": "8.1.1",
     "parse5@npm:^7.3.0": "8.1.1",
