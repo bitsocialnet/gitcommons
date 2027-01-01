@@ -14,11 +14,20 @@ test("the hooks' UnixFS encoder still produces the same multi-block CID", async 
   );
 });
 
-test("the PKC metadata parser can select Open Graph tags from HTML", async () => {
+test("the PKC metadata parser prefers Open Graph tags and reads thumbnail dimensions", async () => {
   const fromPkc = createRequire(import.meta.resolve("@pkcprotocol/pkc-js"));
   const scrape = fromPkc("open-graph-scraper");
   const { result } = await scrape({
-    html: '<html><head><title>Fallback</title><meta property="og:title" content="Project"></head></html>',
+    html: `<html><head>
+      <title>Fallback</title>
+      <meta property="og:title" content="Project &amp; tools">
+      <meta property="og:image" content="https://example.org/preview.png">
+      <meta property="og:image:width" content="1200">
+      <meta property="og:image:height" content="630">
+    </head></html>`,
   });
-  assert.equal(result.ogTitle, "Project");
+  assert.equal(result.ogTitle, "Project & tools");
+  assert.equal(result.ogImage[0].url, "https://example.org/preview.png");
+  assert.equal(Number(result.ogImage[0].width), 1200);
+  assert.equal(Number(result.ogImage[0].height), 630);
 });
